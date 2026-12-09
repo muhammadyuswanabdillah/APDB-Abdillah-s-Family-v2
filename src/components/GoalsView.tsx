@@ -3,12 +3,20 @@ import { motion } from 'motion/react';
 import { Pencil, PiggyBank, Plus, Target, Trash2 } from 'lucide-react';
 import { formatMonthLabel, formatRupiah } from '../lib/constants';
 import { calculateMonthsRemaining, GOAL_CATEGORIES } from '../lib/goalsStorage';
-import { FundingSource, GoalCategory, SavingsGoal, TransactionItem } from '../types/finance';
+import { computeFundingSourceStats } from '../lib/transfersStorage';
+import {
+  FundingSource,
+  GoalCategory,
+  SavingsGoal,
+  TransactionItem,
+  TransferRecord,
+} from '../types/finance';
 
 interface GoalsViewProps {
   goals: SavingsGoal[];
   fundingSources: FundingSource[];
   transactions: TransactionItem[];
+  transfers?: TransferRecord[];
   onSaveGoal: (goal: SavingsGoal) => void;
   onDeleteGoal: (id: string) => void;
   onRecordContribution: (goal: SavingsGoal, addAmount: number) => void;
@@ -18,6 +26,7 @@ export function GoalsView({
   goals,
   fundingSources,
   transactions,
+  transfers = [],
   onSaveGoal,
   onDeleteGoal,
   onRecordContribution,
@@ -38,16 +47,11 @@ export function GoalsView({
   const sourceBalances = useMemo(() => {
     const map = new Map<string, number>();
     fundingSources.forEach((src) => {
-      const inSum = transactions
-        .filter((t) => t.fundingSourceId === src.id && t.type === 'income')
-        .reduce((s, t) => s + t.amount, 0);
-      const outSum = transactions
-        .filter((t) => t.fundingSourceId === src.id && t.type === 'expense')
-        .reduce((s, t) => s + t.amount, 0);
-      map.set(src.id, Math.max(0, src.initialBalance + inSum - outSum));
+      const bal = computeFundingSourceStats(src, transactions, transfers).currentBalance;
+      map.set(src.id, Math.max(0, bal));
     });
     return map;
-  }, [fundingSources, transactions]);
+  }, [fundingSources, transactions, transfers]);
 
   const enrichedGoals = useMemo(() => {
     return goals.map((g) => {

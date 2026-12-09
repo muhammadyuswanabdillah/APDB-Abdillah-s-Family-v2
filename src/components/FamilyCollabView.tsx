@@ -16,7 +16,9 @@ import {
   FamilyCollabSettings,
   FundingSource,
   SavingsGoal,
+  ShoppingWishlistItem,
   TransactionItem,
+  TransferRecord,
 } from '../types/finance';
 
 interface FamilyCollabViewProps {
@@ -29,6 +31,8 @@ interface FamilyCollabViewProps {
   budgets: CategoryBudget[];
   reminders: BillReminder[];
   goals: SavingsGoal[];
+  transfers?: TransferRecord[];
+  shoppingItems?: ShoppingWishlistItem[];
   onUpdateCollabSettings: (next: FamilyCollabSettings) => void;
   onUpdateFamilyName: (newFamilyName: string) => Promise<void>;
   onImportFamilyPackage: (pkg: FamilyExportPackage) => Promise<void>;
@@ -44,6 +48,8 @@ export function FamilyCollabView({
   budgets,
   reminders,
   goals,
+  transfers = [],
+  shoppingItems = [],
   onUpdateCollabSettings,
   onUpdateFamilyName,
   onImportFamilyPackage,
@@ -149,6 +155,8 @@ export function FamilyCollabView({
         lastPaidMonth: r.lastPaidMonth,
       })),
       goals,
+      transfers,
+      shoppingItems,
     };
 
     const blob = new Blob([JSON.stringify(pkg, null, 2)], { type: 'application/json' });

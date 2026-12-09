@@ -1,6 +1,6 @@
 import { ChangeEvent, FormEvent, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Loader2, ScanLine, Sparkles, X } from 'lucide-react';
+import { Loader2, ScanLine, Sparkles, Wand2, X } from 'lucide-react';
 import { auth } from '../lib/firebase';
 import {
   EXPENSE_CATEGORIES,
@@ -76,6 +76,8 @@ export function TransactionModal({
   const [memberName, setMemberName] = useState<string>('Bersama');
   const [saving, setSaving] = useState(false);
   const [scanning, setScanning] = useState(false);
+  const [quickText, setQuickText] = useState('');
+  const [parsingText, setParsingText] = useState(false);
   const [scanNotice, setScanNotice] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -118,6 +120,7 @@ export function TransactionModal({
       setTransactionDate(getTodayDateString());
       setMemberName('Bersama');
     }
+    setQuickText('');
     setScanNotice(null);
     setErrorMsg(null);
   }, [open, editingTransaction, prefillTransaction, defaultType, fundingSources]);
@@ -208,6 +211,82 @@ export function TransactionModal({
     }
   }
 
+  async function handleSmartTextParse() {
+    const cleanText = quickText.trim();
+    if (!cleanText) return;
+    setErrorMsg(null);
+    setScanNotice(null);
+
+    const token = await auth.currentUser?.getIdToken();
+    if (!token) {
+      setErrorMsg('Sesi login tidak ditemukan. Silakan masuk ulang.');
+      return;
+    }
+
+    setParsingText(true);
+    try {
+      const res = await fetch('/api/smart-parse', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          text: cleanText,
+          todayDate: getTodayDateString(),
+          sourceNames: fundingSources.map((s) => s.name),
+          memberNames: effectiveMemberOptions,
+        }),
+      });
+      const payload = (await res.json()) as ScanReceiptResponse & {
+        fundingSourceName?: string;
+        memberName?: string;
+      };
+      if (!res.ok) {
+        throw new Error(payload.error || 'Gagal mengurai kalimat transaksi.');
+      }
+
+      const detectedType: TransactionType = payload.type === 'income' ? 'income' : 'expense';
+      const allowedCats = detectedType === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
+      const detectedCategory =
+        payload.category && allowedCats.includes(payload.category as never)
+          ? payload.category
+          : allowedCats[0];
+
+      setType(detectedType);
+      setCategory(detectedCategory);
+      if (typeof payload.amount === 'number' && payload.amount > 0) {
+        setAmountInput(String(Math.round(payload.amount)));
+      }
+      if (payload.transactionDate && SCHEMA_LIMITS.DATE_PATTERN.test(payload.transactionDate)) {
+        setTransactionDate(payload.transactionDate);
+      }
+      if (payload.fundingSourceName) {
+        const matchedSource = fundingSources.find(
+          (s) => s.name.toLowerCase() === payload.fundingSourceName!.toLowerCase(),
+        );
+        if (matchedSource) setFundingSourceId(matchedSource.id);
+      }
+      if (payload.memberName) {
+        const matchedMember = effectiveMemberOptions.find(
+          (m) => m.toLowerCase() === payload.memberName!.toLowerCase(),
+        );
+        if (matchedMember) setMemberName(matchedMember);
+      }
+      if (payload.description) {
+        setDescription(payload.description.slice(0, SCHEMA_LIMITS.DESCRIPTION_MAX));
+      }
+
+      setScanNotice('Kalimat berhasil diisi otomatis oleh AI. Periksa kembali lalu simpan.');
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Gagal memahami kalimat. Coba tulis nominal lebih jelas.',
+      );
+    } finally {
+      setParsingText(false);
+    }
+  }
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     const numericAmount = Number(amountInput.replace(/[^\d]/g, '') || '0');
@@ -285,44 +364,76 @@ export function TransactionModal({
 
             <form onSubmit={handleSubmit} className="space-y-4">
               {!editingTransaction && (
-                <div className="p-3.5 bg-brand-soft/50 border border-brand/25 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="flex items-start gap-2.5 min-w-0">
-                    <Sparkles className="w-4 h-4 text-brand shrink-0 mt-0.5" />
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold text-ink">
-                        Scan Struk / Screenshot Belanja (AI)
-                      </p>
-                      <p className="text-[11px] text-ink-muted">
-                        Foto struk kasir atau screenshot Shopee, Tokopedia, TikTok Shop untuk isi otomatis.
-                      </p>
+                <div className="p-3.5 bg-brand-soft/50 border border-brand/25 rounded-xl space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <Sparkles className="w-4 h-4 text-brand shrink-0 mt-0.5" />
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-ink">
+                          Isi Otomatis AI (Struk atau Ketik 1 Kalimat)
+                        </p>
+                        <p className="text-[11px] text-ink-muted">
+                          Unggah foto struk/Shopee atau ketik kalimat transaksi di bawah.
+                        </p>
+                      </div>
                     </div>
+                    <label
+                      className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[36px] text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                        scanning
+                          ? 'bg-surface border border-line text-ink-subtle cursor-wait'
+                          : 'bg-surface border border-brand/40 text-brand-ink hover:bg-surface-hover cursor-pointer'
+                      }`}
+                    >
+                      {scanning ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          <span>Memindai...</span>
+                        </>
+                      ) : (
+                        <>
+                          <ScanLine className="w-3.5 h-3.5" />
+                          <span>Scan Struk / Foto</span>
+                        </>
+                      )}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleScanReceiptFile}
+                        disabled={scanning || parsingText || saving}
+                        className="hidden"
+                      />
+                    </label>
                   </div>
-                  <label
-                    className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[38px] text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
-                      scanning
-                        ? 'bg-surface border border-line text-ink-subtle cursor-wait'
-                        : 'bg-surface border border-brand/40 text-brand-ink hover:bg-surface-hover cursor-pointer'
-                    }`}
-                  >
-                    {scanning ? (
-                      <>
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        <span>Memindai...</span>
-                      </>
-                    ) : (
-                      <>
-                        <ScanLine className="w-3.5 h-3.5" />
-                        <span>Pilih Foto / Struk</span>
-                      </>
-                    )}
+
+                  <div className="flex items-center gap-2">
                     <input
-                      type="file"
-                      accept="image/*"
-                      onChange={handleScanReceiptFile}
-                      disabled={scanning || saving}
-                      className="hidden"
+                      type="text"
+                      value={quickText}
+                      onChange={(e) => setQuickText(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          void handleSmartTextParse();
+                        }
+                      }}
+                      maxLength={400}
+                      placeholder="Ketik cepat: Mis. Beli token listrik 200rb pakai BCA oleh Ibu"
+                      className="flex-1 min-w-0 px-3 py-2 min-h-[38px] text-xs text-ink bg-surface border border-line rounded-lg focus:outline-none focus:border-brand"
                     />
-                  </label>
+                    <button
+                      type="button"
+                      onClick={() => void handleSmartTextParse()}
+                      disabled={parsingText || scanning || !quickText.trim()}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[38px] text-xs font-semibold text-white bg-brand hover:bg-brand-hover rounded-lg disabled:opacity-50 whitespace-nowrap shrink-0"
+                    >
+                      {parsingText ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Wand2 className="w-3.5 h-3.5" />
+                      )}
+                      <span>{parsingText ? 'Mengisi...' : 'Isi Form'}</span>
+                    </button>
+                  </div>
                 </div>
               )}
 

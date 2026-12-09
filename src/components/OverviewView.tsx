@@ -9,6 +9,7 @@ import {
   formatShortDate,
 } from '../lib/constants';
 import { evaluateReminderForToday } from '../lib/notifications';
+import { computeFundingSourceStats } from '../lib/transfersStorage';
 import {
   ActiveTab,
   BannerSettings,
@@ -18,6 +19,7 @@ import {
   LayoutMode,
   TransactionItem,
   TransactionType,
+  TransferRecord,
 } from '../types/finance';
 import { AnimatedRupiah } from './AnimatedRupiah';
 import { ExpenseDonutChart } from './ExpenseDonutChart';
@@ -30,6 +32,7 @@ interface OverviewViewProps {
   transactions: TransactionItem[];
   monthTransactions: TransactionItem[];
   fundingSources: FundingSource[];
+  transfers?: TransferRecord[];
   budgets: CategoryBudget[];
   reminders: BillReminder[];
   seeding: boolean;
@@ -37,6 +40,7 @@ interface OverviewViewProps {
   onSeedSample: () => void;
   onOpenNewTransaction: (type?: TransactionType) => void;
   onOpenNewSource: () => void;
+  onOpenTransfer?: () => void;
   onEditTransaction: (tx: TransactionItem) => void;
   onDeleteTransaction: (tx: TransactionItem) => void;
   onNavigateLedgerCategory: (category: string) => void;
@@ -53,6 +57,7 @@ export function OverviewView({
   transactions,
   monthTransactions,
   fundingSources,
+  transfers = [],
   budgets,
   reminders,
   seeding,
@@ -60,6 +65,7 @@ export function OverviewView({
   onSeedSample,
   onOpenNewTransaction,
   onOpenNewSource,
+  onOpenTransfer,
   onEditTransaction,
   onDeleteTransaction,
   onNavigateLedgerCategory,
@@ -72,15 +78,6 @@ export function OverviewView({
   const monthIncomeTotal = monthIncomeTx.reduce((sum, t) => sum + t.amount, 0);
   const monthExpenseTotal = monthExpenseTx.reduce((sum, t) => sum + t.amount, 0);
   const monthNetCashflow = monthIncomeTotal - monthExpenseTotal;
-
-  const totalInitialBalance = fundingSources.reduce((sum, s) => sum + s.initialBalance, 0);
-  const allTimeIncome = transactions
-    .filter((t) => t.type === 'income')
-    .reduce((sum, t) => sum + t.amount, 0);
-  const allTimeExpense = transactions
-    .filter((t) => t.type === 'expense')
-    .reduce((sum, t) => sum + t.amount, 0);
-  const totalBalance = totalInitialBalance + allTimeIncome - allTimeExpense;
 
   const budgetMap = new Map<string, number>();
   budgets.forEach((b) => budgetMap.set(b.category, b.monthlyLimit));
@@ -103,18 +100,21 @@ export function OverviewView({
   });
   const incomeBreakdown = Array.from(incomeCategoryMap.entries()).sort((a, b) => b[1] - a[1]);
 
-  const sourceSummaries = fundingSources.map((src) => {
-    const inSum = transactions
-      .filter((t) => t.fundingSourceId === src.id && t.type === 'income')
-      .reduce((s, t) => s + t.amount, 0);
-    const outSum = transactions
-      .filter((t) => t.fundingSourceId === src.id && t.type === 'expense')
-      .reduce((s, t) => s + t.amount, 0);
-    return {
-      ...src,
-      currentBalance: src.initialBalance + inSum - outSum,
-    };
-  });
+  const sourceSummaries = fundingSources.map((src) => ({
+    ...src,
+    currentBalance: computeFundingSourceStats(src, transactions, transfers).currentBalance,
+  }));
+
+  const unlinkedIncome = transactions
+    .filter((t) => !t.fundingSourceId && t.type === 'income')
+    .reduce((s, t) => s + t.amount, 0);
+  const unlinkedExpense = transactions
+    .filter((t) => !t.fundingSourceId && t.type === 'expense')
+    .reduce((s, t) => s + t.amount, 0);
+  const totalBalance =
+    sourceSummaries.reduce((sum, s) => sum + s.currentBalance, 0) +
+    unlinkedIncome -
+    unlinkedExpense;
 
   const recentTransactions = [...monthTransactions]
     .sort((a, b) => b.transactionDate.localeCompare(a.transactionDate))
@@ -465,13 +465,24 @@ export function OverviewView({
               <h2 className="text-base font-semibold text-ink">Sumber Dana Keluarga</h2>
               <p className="text-xs text-ink-subtle mt-0.5">Saldo terkini per rekening dan kas</p>
             </div>
-            <button
-              type="button"
-              onClick={() => onNavigateTab('sources')}
-              className="text-xs font-medium text-brand-ink hover:underline whitespace-nowrap shrink-0 min-h-[40px] px-2"
-            >
-              Kelola
-            </button>
+            <div className="flex items-center gap-3 shrink-0">
+              {fundingSources.length >= 2 && onOpenTransfer && (
+                <button
+                  type="button"
+                  onClick={onOpenTransfer}
+                  className="text-xs font-medium text-ink-muted hover:text-ink whitespace-nowrap min-h-[40px] px-1"
+                >
+                  Transfer
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => onNavigateTab('sources')}
+                className="text-xs font-medium text-brand-ink hover:underline whitespace-nowrap min-h-[40px] px-1"
+              >
+                Kelola
+              </button>
+            </div>
           </div>
 
           {sourceSummaries.length === 0 ? (

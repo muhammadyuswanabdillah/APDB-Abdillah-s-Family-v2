@@ -8,6 +8,7 @@ import {
   BellRing,
   BookOpen,
   BookOpenCheck,
+  Calculator,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -26,6 +27,7 @@ import {
   Play,
   Plus,
   Radio,
+  ShoppingBag,
   Square,
   Target,
   Users,
@@ -95,6 +97,12 @@ import {
 } from './lib/notifications';
 import { getSavedGoals, saveGoals } from './lib/goalsStorage';
 import {
+  computeFundingSourceStats,
+  getSavedTransfers,
+  saveTransfers,
+} from './lib/transfersStorage';
+import { getSavedShoppingItems, saveShoppingItems } from './lib/shoppingStorage';
+import {
   FamilyExportPackage,
   getSavedCollabSettings,
   saveCollabSettings,
@@ -111,9 +119,11 @@ import {
   MusicTrack,
   RadioStation,
   SavingsGoal,
+  ShoppingWishlistItem,
   ThemeId,
   TransactionItem,
   TransactionType,
+  TransferRecord,
   UserProfile,
   YouTubeItem,
 } from './types/finance';
@@ -128,10 +138,13 @@ import { BudgetsView } from './components/BudgetsView';
 import { ReportsView } from './components/ReportsView';
 import { GoogleSheetsView } from './components/GoogleSheetsView';
 import { FamilyCollabView } from './components/FamilyCollabView';
+import { ShoppingWishlistView } from './components/ShoppingWishlistView';
+import { ZakatThrView } from './components/ZakatThrView';
 import { ActiveAudioState, MediaView } from './components/MediaView';
 import { GuideView } from './components/GuideView';
 import { ChangelogView } from './components/ChangelogView';
 import { TransactionModal, TransactionPrefill } from './components/TransactionModal';
+import { TransferModal } from './components/TransferModal';
 import { ImportModal } from './components/ImportModal';
 import { FundingSourceModal } from './components/FundingSourceModal';
 import { ReminderModal } from './components/ReminderModal';
@@ -154,7 +167,9 @@ const NAV_ITEMS: NavItemConfig[] = [
   { id: 'goals', label: 'Target Tabungan', mobileLabel: 'Target', group: 'finance', icon: Target },
   { id: 'reminders', label: 'Pengingat', mobileLabel: 'Tagihan', group: 'finance', icon: BellRing },
   { id: 'budgets', label: 'Anggaran', mobileLabel: 'Budget', group: 'finance', icon: PieChart },
+  { id: 'shopping', label: 'Belanja & Wishlist', mobileLabel: 'Belanja', group: 'finance', icon: ShoppingBag },
   { id: 'reports', label: 'Tren & PDF', mobileLabel: 'Laporan', group: 'finance', icon: BarChart3 },
+  { id: 'zakat', label: 'Zakat & THR', mobileLabel: 'Zakat', group: 'finance', icon: Calculator },
   { id: 'sheets', label: 'Google Sheets', mobileLabel: 'Sheets', group: 'finance', icon: FileSpreadsheet },
   { id: 'collab', label: 'Keluarga & Akun', mobileLabel: 'Keluarga', group: 'utility', icon: Users },
   { id: 'media', label: 'Musik, Radio & YT', mobileLabel: 'Media', group: 'utility', icon: Music },
@@ -172,8 +187,26 @@ const TOPNAV_PRIMARY_TABS: ActiveTab[] = [
   'budgets',
   'reports',
 ];
-const TOPNAV_MORE_TABS: ActiveTab[] = ['sheets', 'collab', 'media', 'guide', 'changelog'];
-const TABS_WITHOUT_MONTH_FILTER: ActiveTab[] = ['sources', 'goals', 'reminders', 'collab', 'media', 'guide', 'changelog'];
+const TOPNAV_MORE_TABS: ActiveTab[] = [
+  'shopping',
+  'zakat',
+  'sheets',
+  'collab',
+  'media',
+  'guide',
+  'changelog',
+];
+const TABS_WITHOUT_MONTH_FILTER: ActiveTab[] = [
+  'sources',
+  'goals',
+  'reminders',
+  'shopping',
+  'zakat',
+  'collab',
+  'media',
+  'guide',
+  'changelog',
+];
 
 function FinanceWorkspace() {
   const [authReady, setAuthReady] = useState(false);
@@ -273,7 +306,11 @@ function FinanceWorkspace() {
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [confirmSignOutOpen, setConfirmSignOutOpen] = useState(false);
   const [importModalOpen, setImportModalOpen] = useState(false);
+  const [transferModalOpen, setTransferModalOpen] = useState(false);
   const [goals, setGoals] = useState<SavingsGoal[]>([]);
+  const [transfers, setTransfers] = useState<TransferRecord[]>([]);
+  const [shoppingItems, setShoppingItems] = useState<ShoppingWishlistItem[]>([]);
+  const [purchasingShoppingId, setPurchasingShoppingId] = useState<string | null>(null);
   const [collabSettings, setCollabSettings] = useState<FamilyCollabSettings>(() =>
     getSavedCollabSettings('default'),
   );
@@ -374,10 +411,14 @@ function FinanceWorkspace() {
   useEffect(() => {
     if (!uid) {
       setGoals([]);
+      setTransfers([]);
+      setShoppingItems([]);
       setCollabSettings(getSavedCollabSettings('default'));
       return;
     }
     setGoals(getSavedGoals(uid));
+    setTransfers(getSavedTransfers(uid));
+    setShoppingItems(getSavedShoppingItems(uid));
     setCollabSettings(getSavedCollabSettings(uid));
   }, [uid]);
 
@@ -539,6 +580,22 @@ function FinanceWorkspace() {
     const names = collabSettings.members.map((m) => m.name).filter(Boolean);
     return names.length > 0 ? names : ['Ayah', 'Ibu', 'Bersama'];
   }, [collabSettings.members]);
+
+  const monthIncomeTotal = useMemo(
+    () => monthTransactions.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0),
+    [monthTransactions],
+  );
+
+  const totalCurrentBalance = useMemo(() => {
+    const srcSum = fundingSources.reduce(
+      (sum, s) => sum + computeFundingSourceStats(s, transactions, transfers).currentBalance,
+      0,
+    );
+    const unlinkedSum = transactions
+      .filter((t) => !t.fundingSourceId)
+      .reduce((sum, t) => sum + (t.type === 'income' ? t.amount : -t.amount), 0);
+    return srcSum + unlinkedSum;
+  }, [fundingSources, transactions, transfers]);
 
   useEffect(() => {
     if (!uid || !browserNotifEnabled || dataLoading) return;
@@ -781,6 +838,7 @@ function FinanceWorkspace() {
     setEditingTx(null);
     setTxPrefill(null);
     setPayingReminderId(null);
+    setPurchasingShoppingId(null);
     setTxDefaultType(type);
     setTxModalOpen(true);
   }
@@ -789,6 +847,7 @@ function FinanceWorkspace() {
     setEditingTx(tx);
     setTxPrefill(null);
     setPayingReminderId(null);
+    setPurchasingShoppingId(null);
     setTxDefaultType(tx.type);
     setTxModalOpen(true);
   }
@@ -796,6 +855,7 @@ function FinanceWorkspace() {
   function openPayReminder(rem: BillReminder) {
     setEditingTx(null);
     setPayingReminderId(rem.id);
+    setPurchasingShoppingId(null);
     setTxDefaultType('expense');
     setTxPrefill({
       type: 'expense',
@@ -837,6 +897,17 @@ function FinanceWorkspace() {
         const paidMonth = input.transactionDate.slice(0, 7);
         await setBillReminderPaidMonth(payingReminderId, paidMonth);
         setPayingReminderId(null);
+      }
+      if (purchasingShoppingId) {
+        const targetId = purchasingShoppingId;
+        setShoppingItems((prev) => {
+          const next = prev.map((item) =>
+            item.id === targetId ? { ...item, checked: true } : item,
+          );
+          saveShoppingItems(uid, next);
+          return next;
+        });
+        setPurchasingShoppingId(null);
       }
     }
     setTxPrefill(null);
@@ -985,6 +1056,91 @@ function FinanceWorkspace() {
     });
   }
 
+  function handleSaveTransfer(record: Omit<TransferRecord, 'id' | 'createdAt'>) {
+    if (!uid) return;
+    const nextItem: TransferRecord = {
+      ...record,
+      id: `trf-${Date.now()}`,
+      createdAt: new Date().toISOString(),
+    };
+    setTransfers((prev) => {
+      const next = [nextItem, ...prev];
+      saveTransfers(uid, next);
+      return next;
+    });
+  }
+
+  function handleDeleteTransfer(id: string) {
+    if (!uid) return;
+    setTransfers((prev) => {
+      const next = prev.filter((t) => t.id !== id);
+      saveTransfers(uid, next);
+      return next;
+    });
+  }
+
+  function handleSaveShoppingItem(item: ShoppingWishlistItem) {
+    if (!uid) return;
+    setShoppingItems((prev) => {
+      const next = [item, ...prev];
+      saveShoppingItems(uid, next);
+      return next;
+    });
+  }
+
+  function handleToggleShoppingChecked(id: string) {
+    if (!uid) return;
+    setShoppingItems((prev) => {
+      const next = prev.map((item) =>
+        item.id === id ? { ...item, checked: !item.checked } : item,
+      );
+      saveShoppingItems(uid, next);
+      return next;
+    });
+  }
+
+  function handleDeleteShoppingItem(id: string) {
+    if (!uid) return;
+    setShoppingItems((prev) => {
+      const next = prev.filter((item) => item.id !== id);
+      saveShoppingItems(uid, next);
+      return next;
+    });
+  }
+
+  function handleClearCheckedShopping() {
+    if (!uid) return;
+    setShoppingItems((prev) => {
+      const next = prev.filter((item) => !item.checked);
+      saveShoppingItems(uid, next);
+      return next;
+    });
+  }
+
+  function handlePurchaseShoppingToLedger(item: ShoppingWishlistItem) {
+    setEditingTx(null);
+    setPayingReminderId(null);
+    setPurchasingShoppingId(item.id);
+    setTxDefaultType('expense');
+    setTxPrefill({
+      type: 'expense',
+      category: item.category,
+      amount: Math.max(0, item.estimatedPrice * item.quantity),
+      fundingSourceId: fundingSources[0]?.id || '',
+      description: item.quantity > 1 ? `${item.title} (${item.quantity}x)` : item.title,
+    });
+    setTxModalOpen(true);
+  }
+
+  function handleRecordZakatOrThrToLedger(prefill: TransactionPrefill) {
+    setEditingTx(null);
+    setPayingReminderId(null);
+    setPurchasingShoppingId(null);
+    setTxDefaultType(prefill.type || 'expense');
+    setTxPrefill(prefill);
+    setTxModalOpen(true);
+  }
+
   function handleUpdateCollabSettings(next: FamilyCollabSettings) {
     setCollabSettings(next);
     if (uid) {
@@ -1083,6 +1239,34 @@ function FinanceWorkspace() {
           }
         }
         saveGoals(uid, merged);
+        return merged;
+      });
+    }
+
+    if (Array.isArray(pkg.transfers) && pkg.transfers.length > 0) {
+      setTransfers((prev) => {
+        const existingIds = new Set(prev.map((t) => t.id));
+        const merged = [...prev];
+        for (const trf of pkg.transfers || []) {
+          if (trf && trf.id && !existingIds.has(trf.id)) {
+            merged.push(trf);
+          }
+        }
+        saveTransfers(uid, merged);
+        return merged;
+      });
+    }
+
+    if (Array.isArray(pkg.shoppingItems) && pkg.shoppingItems.length > 0) {
+      setShoppingItems((prev) => {
+        const existingIds = new Set(prev.map((s) => s.id));
+        const merged = [...prev];
+        for (const item of pkg.shoppingItems || []) {
+          if (item && item.id && !existingIds.has(item.id)) {
+            merged.push(item);
+          }
+        }
+        saveShoppingItems(uid, merged);
         return merged;
       });
     }
@@ -1450,10 +1634,16 @@ function FinanceWorkspace() {
                       className="absolute right-0 lg:left-0 mt-1.5 w-60 bg-surface border border-line rounded-xl shadow-xl p-1.5 z-40 space-y-1"
                     >
                       <p className="px-2.5 pt-1 pb-0.5 text-[11px] font-semibold text-ink-subtle">
-                        Integrasi & Keluarga
+                        Fitur & Integrasi
                       </p>
                       {topNavMoreItems
-                        .filter((i) => i.id === 'sheets' || i.id === 'collab')
+                        .filter(
+                          (i) =>
+                            i.id === 'shopping' ||
+                            i.id === 'zakat' ||
+                            i.id === 'sheets' ||
+                            i.id === 'collab',
+                        )
                         .map((item) => {
                           const Icon = item.icon;
                           const active = activeTab === item.id;
@@ -1572,6 +1762,7 @@ function FinanceWorkspace() {
                   transactions={transactions}
                   monthTransactions={monthTransactions}
                   fundingSources={fundingSources}
+                  transfers={transfers}
                   budgets={budgets}
                   reminders={reminders}
                   seeding={seeding}
@@ -1579,6 +1770,7 @@ function FinanceWorkspace() {
                   onSeedSample={handleSeedSample}
                   onOpenNewTransaction={openNewTransaction}
                   onOpenNewSource={openNewSource}
+                  onOpenTransfer={() => setTransferModalOpen(true)}
                   onEditTransaction={openEditTransaction}
                   onDeleteTransaction={setDeletingTx}
                   onNavigateLedgerCategory={(cat) => {
@@ -1609,9 +1801,12 @@ function FinanceWorkspace() {
                 <FundingSourcesView
                   fundingSources={fundingSources}
                   transactions={transactions}
+                  transfers={transfers}
                   onOpenNewSource={openNewSource}
+                  onOpenTransfer={() => setTransferModalOpen(true)}
                   onEditSource={openEditSource}
                   onDeleteSource={setDeletingSource}
+                  onDeleteTransfer={handleDeleteTransfer}
                 />
               )}
 
@@ -1620,6 +1815,7 @@ function FinanceWorkspace() {
                   goals={goals}
                   fundingSources={fundingSources}
                   transactions={transactions}
+                  transfers={transfers}
                   onSaveGoal={handleSaveGoal}
                   onDeleteGoal={handleDeleteGoal}
                   onRecordContribution={handleRecordGoalContribution}
@@ -1653,6 +1849,17 @@ function FinanceWorkspace() {
                 />
               )}
 
+              {activeTab === 'shopping' && (
+                <ShoppingWishlistView
+                  items={shoppingItems}
+                  onSaveItem={handleSaveShoppingItem}
+                  onToggleChecked={handleToggleShoppingChecked}
+                  onDeleteItem={handleDeleteShoppingItem}
+                  onClearChecked={handleClearCheckedShopping}
+                  onPurchaseToLedger={handlePurchaseShoppingToLedger}
+                />
+              )}
+
               {activeTab === 'reports' && (
                 <ReportsView
                   appName={branding.appName}
@@ -1660,6 +1867,18 @@ function FinanceWorkspace() {
                   monthKey={monthKey}
                   transactions={transactions}
                   fundingSources={fundingSources}
+                  budgets={budgets}
+                  goals={goals}
+                  transfers={transfers}
+                />
+              )}
+
+              {activeTab === 'zakat' && (
+                <ZakatThrView
+                  monthIncomeTotal={monthIncomeTotal}
+                  totalBalance={totalCurrentBalance}
+                  defaultSourceId={fundingSources[0]?.id || ''}
+                  onRecordToLedger={handleRecordZakatOrThrToLedger}
                 />
               )}
 
@@ -1687,6 +1906,8 @@ function FinanceWorkspace() {
                   budgets={budgets}
                   reminders={reminders}
                   goals={goals}
+                  transfers={transfers}
+                  shoppingItems={shoppingItems}
                   onUpdateCollabSettings={handleUpdateCollabSettings}
                   onUpdateFamilyName={handleUpdateFamilyName}
                   onImportFamilyPackage={handleImportFamilyPackage}
@@ -1880,8 +2101,8 @@ function FinanceWorkspace() {
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 gap-2.5">
-                {(['sources', 'budgets', 'reports', 'sheets', 'collab', 'guide', 'changelog'] as ActiveTab[]).map((tabId) => {
+              <div className="grid grid-cols-2 gap-2.5 max-h-[52vh] overflow-y-auto">
+                {(['sources', 'budgets', 'shopping', 'reports', 'zakat', 'sheets', 'collab', 'guide', 'changelog'] as ActiveTab[]).map((tabId) => {
                   const cfg = NAV_ITEMS.find((n) => n.id === tabId);
                   if (!cfg) return null;
                   const Icon = cfg.icon;
@@ -1977,8 +2198,19 @@ function FinanceWorkspace() {
           setTxModalOpen(false);
           setTxPrefill(null);
           setPayingReminderId(null);
+          setPurchasingShoppingId(null);
         }}
         onSave={handleSaveTransaction}
+      />
+
+      <TransferModal
+        open={transferModalOpen}
+        fundingSources={fundingSources}
+        transactions={transactions}
+        transfers={transfers}
+        memberOptions={memberOptions}
+        onClose={() => setTransferModalOpen(false)}
+        onSaveTransfer={handleSaveTransfer}
       />
 
       <ImportModal

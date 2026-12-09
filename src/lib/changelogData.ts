@@ -2,6 +2,22 @@ import { ChangelogEntry } from '../types/finance';
 
 export const BUILTIN_CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: 'v2.4.0',
+    version: 'v2.4.0',
+    date: '2026-12-09',
+    title: 'Transfer Antar Sumber Dana, Tanya Keuangan AI, Catat Cepat, Belanja & Zakat/THR',
+    category: 'fitur',
+    summary:
+      'Menghadirkan mutasi saldo antar rekening, asisten analisis keuangan AI, input transaksi satu kalimat, daftar belanja & wishlist keluarga, serta kalkulator Zakat dan alokasi THR.',
+    items: [
+      'Transfer Antar Sumber Dana (Mutasi Internal): Pindahkan saldo antar rekening, tunai, atau e-wallet tanpa menggelembungkan total pemasukan/pengeluaran bulanan.',
+      'Asisten Analisis & Tanya Keuangan Keluarga (AI): Dapatkan ringkasan kesehatan kas, sorotan pos pengeluaran, saran praktis, dan tanya-jawab interaktif di menu Tren & PDF.',
+      'Catat Cepat 1 Kalimat (AI): Ketik kalimat singkat seperti "Beli token listrik 200rb pakai BCA oleh Ibu" di formulir transaksi untuk mengisi semua kolom secara otomatis.',
+      'Menu Belanja & Wishlist: Catat kebutuhan prioritas hingga wishlist keluarga, pantau estimasi total, dan ubah langsung menjadi catatan Buku Kas dengan 1 klik.',
+      'Menu Zakat & THR: Hitung Zakat Penghasilan dan Zakat Mal otomatis berdasarkan nisab 85 gram emas serta rencanakan pembagian dana THR keluarga.',
+    ],
+  },
+  {
     id: 'v2.3.0',
     version: 'v2.3.0',
     date: '2026-12-09',

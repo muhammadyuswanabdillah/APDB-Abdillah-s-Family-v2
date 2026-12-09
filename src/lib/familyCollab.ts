@@ -5,7 +5,9 @@ import {
   FamilyCollabSettings,
   FundingSource,
   SavingsGoal,
+  ShoppingWishlistItem,
   TransactionItem,
+  TransferRecord,
 } from '../types/finance';
 
 function collabStorageKey(uid: string): string {
@@ -83,6 +85,8 @@ export interface FamilyExportPackage {
     >
   >;
   goals: SavingsGoal[];
+  transfers?: TransferRecord[];
+  shoppingItems?: ShoppingWishlistItem[];
 }
 
 export const MULTI_ACCOUNT_FIRESTORE_RULES_SNIPPET = `// Tambahkan aturan keluarga bersama pada firestore.rules di Firebase Console:

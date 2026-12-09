@@ -1,12 +1,20 @@
-import { useMemo, useState } from 'react';
-import { BarChart3, Printer } from 'lucide-react';
+import { FormEvent, useMemo, useState } from 'react';
+import { BarChart3, Loader2, Printer, Send, Sparkles } from 'lucide-react';
+import { auth } from '../lib/firebase';
 import {
   EXPENSE_CATEGORIES,
   formatMonthLabel,
   formatRupiah,
   shiftMonthKey,
 } from '../lib/constants';
-import { FundingSource, TransactionItem } from '../types/finance';
+import { computeFundingSourceStats } from '../lib/transfersStorage';
+import {
+  CategoryBudget,
+  FundingSource,
+  SavingsGoal,
+  TransactionItem,
+  TransferRecord,
+} from '../types/finance';
 
 interface ReportsViewProps {
   appName: string;
@@ -14,6 +22,16 @@ interface ReportsViewProps {
   monthKey: string;
   transactions: TransactionItem[];
   fundingSources: FundingSource[];
+  budgets?: CategoryBudget[];
+  goals?: SavingsGoal[];
+  transfers?: TransferRecord[];
+}
+
+interface AiInsightResult {
+  headline: string;
+  answer: string;
+  highlights: string[];
+  recommendations: string[];
 }
 
 export function ReportsView({
@@ -22,8 +40,15 @@ export function ReportsView({
   monthKey,
   transactions,
   fundingSources,
+  budgets = [],
+  goals = [],
+  transfers = [],
 }: ReportsViewProps) {
   const [rangeMonths, setRangeMonths] = useState<6 | 12>(6);
+  const [questionInput, setQuestionInput] = useState('');
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiResult, setAiResult] = useState<AiInsightResult | null>(null);
+  const [aiError, setAiError] = useState<string | null>(null);
 
   const monthSeries = useMemo(() => {
     const keys: string[] = [];
@@ -90,18 +115,87 @@ export function ReportsView({
   }, [monthSeries, transactions, totalExpenseRange]);
 
   const totalBalanceNow = useMemo(() => {
-    const init = fundingSources.reduce((s, f) => s + f.initialBalance, 0);
-    const inc = transactions
-      .filter((t) => t.type === 'income')
-      .reduce((s, t) => s + t.amount, 0);
-    const exp = transactions
-      .filter((t) => t.type === 'expense')
-      .reduce((s, t) => s + t.amount, 0);
-    return init + inc - exp;
-  }, [fundingSources, transactions]);
+    return fundingSources.reduce(
+      (sum, src) => sum + computeFundingSourceStats(src, transactions, transfers).currentBalance,
+      0,
+    );
+  }, [fundingSources, transactions, transfers]);
 
   function handlePrintPdf() {
     window.print();
+  }
+
+  async function requestAiInsight(customQuestion?: string) {
+    const token = await auth.currentUser?.getIdToken();
+    if (!token) {
+      setAiError('Sesi login tidak valid. Silakan masuk ulang.');
+      return;
+    }
+
+    const currentMonthTxs = transactions.filter((t) => t.transactionDate.startsWith(monthKey));
+    const prevMonthKey = shiftMonthKey(monthKey, -1);
+    const prevMonthTxs = transactions.filter((t) => t.transactionDate.startsWith(prevMonthKey));
+
+    const monthIncome = currentMonthTxs
+      .filter((t) => t.type === 'income')
+      .reduce((s, t) => s + t.amount, 0);
+    const monthExpense = currentMonthTxs
+      .filter((t) => t.type === 'expense')
+      .reduce((s, t) => s + t.amount, 0);
+    const prevMonthExpense = prevMonthTxs
+      .filter((t) => t.type === 'expense')
+      .reduce((s, t) => s + t.amount, 0);
+
+    const monthCategoryBreakdown = EXPENSE_CATEGORIES.map((cat) => ({
+      category: cat,
+      spent: currentMonthTxs
+        .filter((t) => t.type === 'expense' && t.category === cat)
+        .reduce((s, t) => s + t.amount, 0),
+    })).filter((c) => c.spent > 0);
+
+    setAiLoading(true);
+    setAiError(null);
+    try {
+      const res = await fetch('/api/ai-insights', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          question: customQuestion || '',
+          summaryContext: {
+            monthLabel: formatMonthLabel(monthKey),
+            totalBalanceNow,
+            monthIncome,
+            monthExpense,
+            prevMonthExpense,
+            monthCategoryBreakdown,
+            rangeMonths,
+            totalIncomeRange,
+            totalExpenseRange,
+            savingsRatePct: Number(savingsRate.toFixed(1)),
+            budgetsCount: budgets.filter((b) => b.monthlyLimit > 0).length,
+            goalsCount: goals.length,
+          },
+        }),
+      });
+      const data = (await res.json()) as AiInsightResult & { error?: string };
+      if (!res.ok) {
+        throw new Error(data.error || 'Gagal mendapatkan analisis AI.');
+      }
+      setAiResult(data);
+    } catch (err) {
+      setAiError(err instanceof Error ? err.message : 'Gagal menghubungi layanan analisis AI.');
+    } finally {
+      setAiLoading(false);
+    }
+  }
+
+  function handleAskSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!questionInput.trim()) return;
+    void requestAiInsight(questionInput.trim());
   }
 
   return (
@@ -112,11 +206,11 @@ export function ReportsView({
           <div className="flex items-center gap-2">
             <BarChart3 className="w-5 h-5 text-brand shrink-0" />
             <h2 className="text-base font-semibold text-ink">
-              Grafik Tren {rangeMonths} Bulan & Ekspor PDF
+              Grafik Tren {rangeMonths} Bulan, AI Insight & Ekspor PDF
             </h2>
           </div>
           <p className="text-xs sm:text-sm text-ink-muted">
-            Bandingkan pemasukan dan pengeluaran antarbulan serta cetak atau simpan laporan keuangan keluarga dalam format PDF.
+            Bandingkan arus kas antarbulan, tanyakan kondisi kas ke AI, serta cetak laporan keuangan keluarga dalam format PDF.
           </p>
         </div>
 
@@ -147,6 +241,117 @@ export function ReportsView({
             <span>Cetak / Simpan PDF</span>
           </button>
         </div>
+      </section>
+
+      {/* AI Financial Insights & Q&A */}
+      <section className="bg-surface border border-line rounded-xl p-5 sm:p-6 space-y-4 print:hidden">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <Sparkles className="w-5 h-5 text-brand shrink-0 mt-0.5" />
+            <div>
+              <h3 className="text-base font-semibold text-ink">
+                Asisten Analisis Keuangan Keluarga (AI)
+              </h3>
+              <p className="text-xs text-ink-subtle">
+                Dapatkan evaluasi kesehatan arus kas bulan {formatMonthLabel(monthKey)} atau ajukan pertanyaan langsung.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={aiLoading}
+            onClick={() => void requestAiInsight()}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[40px] text-xs font-semibold text-brand-ink bg-brand-soft hover:opacity-90 rounded-lg transition-opacity whitespace-nowrap disabled:opacity-60"
+          >
+            {aiLoading ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <span>Menganalisis...</span>
+              </>
+            ) : (
+              <>
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Analisis Bulan Ini (AI)</span>
+              </>
+            )}
+          </button>
+        </div>
+
+        <form onSubmit={handleAskSubmit} className="flex flex-col sm:flex-row gap-2.5">
+          <input
+            type="text"
+            value={questionInput}
+            onChange={(e) => setQuestionInput(e.target.value)}
+            maxLength={300}
+            placeholder="Tanya AI, mis: Pos mana yang paling boros bulan ini? Berapa idealnya untuk tabungan?"
+            className="flex-1 px-3.5 py-2.5 min-h-[42px] text-xs sm:text-sm text-ink bg-surface border border-line rounded-lg"
+          />
+          <button
+            type="submit"
+            disabled={aiLoading || !questionInput.trim()}
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[42px] text-xs font-semibold text-white bg-brand hover:bg-brand-hover rounded-lg disabled:opacity-50 whitespace-nowrap"
+          >
+            <Send className="w-3.5 h-3.5" />
+            <span>Tanya AI</span>
+          </button>
+        </form>
+
+        <div className="flex flex-wrap gap-2">
+          {[
+            'Evaluasi rasio tabungan keluarga saat ini',
+            'Pos pengeluaran mana yang perlu ditekan bulan ini?',
+            'Saran alokasi sisa saldo untuk Target Tabungan',
+          ].map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              disabled={aiLoading}
+              onClick={() => {
+                setQuestionInput(preset);
+                void requestAiInsight(preset);
+              }}
+              className="px-3 py-1.5 text-[11px] font-medium text-ink-muted bg-surface-hover border border-line rounded-lg hover:text-ink transition-colors"
+            >
+              {preset}
+            </button>
+          ))}
+        </div>
+
+        {aiError && (
+          <p className="text-xs font-medium text-red-600 dark:text-red-400" role="alert">
+            {aiError}
+          </p>
+        )}
+
+        {aiResult && (
+          <div className="p-4 sm:p-5 rounded-xl bg-surface-hover border border-line space-y-3">
+            <h4 className="text-sm font-semibold text-ink">{aiResult.headline}</h4>
+            <p className="text-xs sm:text-sm text-ink-muted leading-relaxed whitespace-pre-line">
+              {aiResult.answer}
+            </p>
+            {aiResult.highlights.length > 0 && (
+              <div className="space-y-1">
+                <p className="text-xs font-semibold text-ink">Sorotan Utama</p>
+                <ul className="list-disc pl-4 space-y-1 text-xs text-ink-muted">
+                  {aiResult.highlights.map((h, i) => (
+                    <li key={i}>{h}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {aiResult.recommendations.length > 0 && (
+              <div className="space-y-1 pt-1">
+                <p className="text-xs font-semibold text-brand-ink">Saran Praktis</p>
+                <ul className="list-disc pl-4 space-y-1 text-xs text-ink-muted">
+                  {aiResult.recommendations.map((r, i) => (
+                    <li key={i}>{r}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        )}
       </section>
 
       {/* Print-only Header */}

@@ -436,4 +436,150 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       'Lakukan Ekspor Paket Keluarga secara berkala sebagai cadangan offline yang aman di penyimpanan pribadi Anda.',
     ],
   },
+  {
+    id: 'internal-transfer',
+    order: '15',
+    title: 'Transfer Saldo Antar Sumber Dana (Mutasi Internal)',
+    summary:
+      'Cara memindahkan saldo antar rekening, dompet tunai, atau e-wallet (misal tarik tunai ATM atau top-up e-wallet) tanpa merusak total laporan pengeluaran bulanan.',
+    targetTab: 'sources',
+    targetLabel: 'Buka Sumber Dana',
+    steps: [
+      {
+        title: 'Klik tombol Transfer Saldo',
+        detail:
+          'Buka menu "Sumber Dana" (atau kartu Sumber Dana di Ringkasan) lalu klik "Transfer Saldo". Pastikan minimal terdapat 2 sumber dana terdaftar.',
+      },
+      {
+        title: 'Pilih rekening asal, tujuan, dan nominal',
+        detail:
+          'Tentukan Sumber Asal (mis. BCA Utama), Sumber Tujuan (mis. Dompet Tunai / GoPay), nominal transfer, tanggal, dan catatan singkat.',
+      },
+      {
+        title: 'Simpan mutasi & cek saldo otomatis',
+        detail:
+          'Saldo sumber asal langsung berkurang dan saldo tujuan langsung bertambah, sedangkan total pemasukan/pengeluaran bulanan tetap akurat.',
+      },
+    ],
+    tips: [
+      'Gunakan fitur ini setiap kali tarik tunai ATM, setor tunai, atau isi saldo e-wallet agar pencatatan tidak terhitung dobel.',
+    ],
+  },
+  {
+    id: 'ai-insights-qa',
+    order: '16',
+    title: 'Analisis & Tanya-Jawab Keuangan Keluarga (AI)',
+    summary:
+      'Cara mendapatkan evaluasi arus kas bulanan, peringatan lonjakan kategori, serta jawaban interaktif atas kondisi keuangan keluarga.',
+    targetTab: 'reports',
+    targetLabel: 'Buka Tren & PDF',
+    steps: [
+      {
+        title: 'Buka menu Tren & PDF',
+        detail:
+          'Masuk ke menu "Tren & PDF" lalu gulir ke bagian "Asisten Analisis Keuangan Keluarga (AI)".',
+      },
+      {
+        title: 'Pilih pertanyaan cepat atau tulis pertanyaan sendiri',
+        detail:
+          'Klik salah satu tombol saran (misalnya "Evaluasi bulan ini", "Pos paling boros", atau "Strategi tambah tabungan"), atau ketik pertanyaan spesifik Anda lalu klik kirim.',
+      },
+      {
+        title: 'Ikuti sorotan & rekomendasi praktis',
+        detail:
+          'AI membaca ringkasan kas, anggaran, dan target tabungan keluarga Anda untuk menyajikan poin evaluasi singkat beserta 3 langkah aksi.',
+      },
+    ],
+    tips: [
+      'Bagian asisten AI otomatis disembunyikan saat Anda mencetak atau menyimpan PDF laporan resmi.',
+    ],
+  },
+  {
+    id: 'smart-quick-input',
+    order: '17',
+    title: 'Catat Cepat 1 Kalimat di Formulir Transaksi',
+    summary:
+      'Cara mencatat pemasukan atau pengeluaran cukup dengan mengetik satu kalimat santai dalam bahasa sehari-hari.',
+    targetTab: 'ledger',
+    targetLabel: 'Buka Buku Kas',
+    steps: [
+      {
+        title: 'Buka formulir Catat Transaksi',
+        detail:
+          'Klik tombol "+ Catat Transaksi" di pojok kanan atas layar.',
+      },
+      {
+        title: 'Ketik kalimat transaksi pada kotak Catat Cepat AI',
+        detail:
+          'Tulis kalimat seperti "Beli token listrik 200rb pakai BCA oleh Ibu" atau "Terima gaji 8jt ke Mandiri", lalu klik "Isi Form" atau tekan Enter.',
+      },
+      {
+        title: 'Periksa pengisian otomatis lalu simpan',
+        detail:
+          'Jenis transaksi, nominal, kategori, sumber dana, anggota keluarga, dan deskripsi akan terisi otomatis. Periksa sekilas lalu klik "Simpan Transaksi".',
+      },
+    ],
+    tips: [
+      'Mendukung singkatan nominal seperti "rb", "ribu", "k", "jt", dan "juta" serta kata waktu seperti "kemarin" atau "hari ini".',
+    ],
+  },
+  {
+    id: 'shopping-wishlist',
+    order: '18',
+    title: 'Daftar Belanja & Wishlist Keluarga',
+    summary:
+      'Cara mencatat rencana belanja rutin, kebutuhan mendesak, dan barang impian keluarga agar pengeluaran terencana dan tidak impulsif.',
+    targetTab: 'shopping',
+    targetLabel: 'Buka Belanja & Wishlist',
+    steps: [
+      {
+        title: 'Tambahkan item belanja atau wishlist',
+        detail:
+          'Buka menu "Belanja & Wishlist", klik "+ Tambah Item", isi nama barang, kategori, perkiraan harga satuan, jumlah, dan tingkat prioritas (Penting, Bulanan, atau Wishlist).',
+      },
+      {
+        title: 'Saring prioritas & centang saat sudah dibeli',
+        detail:
+          'Gunakan filter prioritas saat berbelanja untuk memfokuskan anggaran pada pos Penting dan Bulanan terlebih dahulu.',
+      },
+      {
+        title: 'Beli & Catat ke Buku Kas dalam 1 klik',
+        detail:
+          'Klik "Beli & Catat" pada item yang dibeli. Formulir transaksi langsung terisi dan item otomatis ditandai selesai begitu transaksi disimpan.',
+      },
+    ],
+    tips: [
+      'Estimasi total belanja tertunda di bagian atas membantu mencegah belanja melebihi sisa kas bulan ini.',
+    ],
+  },
+  {
+    id: 'zakat-thr-planner',
+    order: '19',
+    title: 'Kalkulator Zakat & Perencana Alokasi THR',
+    summary:
+      'Cara menghitung kewajiban Zakat Penghasilan dan Zakat Mal keluarga secara tepat serta membagi porsi dana THR agar tidak cepat habis.',
+    targetTab: 'zakat',
+    targetLabel: 'Buka Zakat & THR',
+    steps: [
+      {
+        title: 'Hitung Zakat Penghasilan & Zakat Mal',
+        detail:
+          'Buka menu "Zakat & THR", sesuaikan harga emas per gram saat ini, lalu klik "Ambil dari Buku Kas" atau isi manual penghasilan/harta simpanan untuk melihat status wajib zakat dan nominal 2,5%.',
+      },
+      {
+        title: 'Rencanakan pembagian dana THR',
+        detail:
+          'Pindah ke tab "Alokasi THR", masukkan total THR yang diterima, lalu atur persentase untuk Zakat/Sedekah, Orang Tua, Mudik, Lebaran, dan Simpanan hingga totalnya 100%.',
+      },
+      {
+        title: 'Catat penyaluran ke Buku Kas',
+        detail:
+          'Klik tombol "Catat ke Buku Kas" pada kotak hasil Zakat atau di tiap pos THR untuk langsung membukukan pengeluarannya.',
+      },
+    ],
+    tips: [
+      'Mengunci porsi simpanan minimal 20% di awal pembagian THR menjaga kondisi kas tetap aman setelah hari raya.',
+    ],
+  },
 ];
+

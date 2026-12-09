@@ -56,7 +56,9 @@ export type ActiveTab =
   | 'reminders'
   | 'budgets'
   | 'goals'
+  | 'shopping'
   | 'reports'
+  | 'zakat'
   | 'sheets'
   | 'collab'
   | 'media'
@@ -203,4 +205,31 @@ export interface AppNotification {
   amount?: number;
   category?: string;
   reminderId?: string;
+}
+
+export interface TransferRecord {
+  id: string;
+  fromSourceId: string;
+  fromSourceName: string;
+  toSourceId: string;
+  toSourceName: string;
+  amount: number;
+  transferDate: string; // YYYY-MM-DD
+  memberName: string;
+  notes: string;
+  createdAt: string;
+}
+
+export type ShoppingPriority = 'Penting' | 'Bulanan' | 'Wishlist';
+
+export interface ShoppingWishlistItem {
+  id: string;
+  title: string;
+  category: string;
+  estimatedPrice: number;
+  quantity: number;
+  priority: ShoppingPriority;
+  checked: boolean;
+  notes: string;
+  createdAt: string;
 }
