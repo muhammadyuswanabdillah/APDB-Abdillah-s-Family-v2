@@ -1,6 +1,7 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { ChangeEvent, FormEvent, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { X } from 'lucide-react';
+import { Loader2, ScanLine, Sparkles, X } from 'lucide-react';
+import { auth } from '../lib/firebase';
 import {
   EXPENSE_CATEGORIES,
   FAMILY_MEMBERS,
@@ -25,8 +26,35 @@ interface TransactionModalProps {
   prefillTransaction?: TransactionPrefill | null;
   defaultType?: TransactionType;
   fundingSources: FundingSource[];
+  memberOptions?: string[];
   onClose: () => void;
   onSave: (input: TransactionInput) => Promise<void>;
+}
+
+interface ScanReceiptResponse {
+  type?: TransactionType;
+  category?: string;
+  amount?: number;
+  transactionDate?: string;
+  merchant?: string;
+  description?: string;
+  confidenceNote?: string;
+  error?: string;
+}
+
+function readFileAsBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        resolve(reader.result);
+      } else {
+        reject(new Error('Gagal membaca file gambar.'));
+      }
+    };
+    reader.onerror = () => reject(new Error('Gagal membaca file gambar.'));
+    reader.readAsDataURL(file);
+  });
 }
 
 export function TransactionModal({
@@ -35,6 +63,7 @@ export function TransactionModal({
   prefillTransaction = null,
   defaultType = 'expense',
   fundingSources,
+  memberOptions,
   onClose,
   onSave,
 }: TransactionModalProps) {
@@ -46,7 +75,18 @@ export function TransactionModal({
   const [transactionDate, setTransactionDate] = useState(getTodayDateString());
   const [memberName, setMemberName] = useState<string>('Bersama');
   const [saving, setSaving] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [scanNotice, setScanNotice] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const effectiveMemberOptions = useMemo(() => {
+    const base =
+      memberOptions && memberOptions.length > 0 ? [...memberOptions] : [...FAMILY_MEMBERS];
+    if (memberName && !base.includes(memberName)) {
+      base.push(memberName);
+    }
+    return base;
+  }, [memberOptions, memberName]);
 
   useEffect(() => {
     if (!open) return;
@@ -78,6 +118,7 @@ export function TransactionModal({
       setTransactionDate(getTodayDateString());
       setMemberName('Bersama');
     }
+    setScanNotice(null);
     setErrorMsg(null);
   }, [open, editingTransaction, prefillTransaction, defaultType, fundingSources]);
 
@@ -88,6 +129,82 @@ export function TransactionModal({
     const list = nextType === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
     if (!list.includes(category as never)) {
       setCategory(list[0]);
+    }
+  }
+
+  async function handleScanReceiptFile(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setErrorMsg(null);
+    setScanNotice(null);
+
+    if (file.size > 7 * 1024 * 1024) {
+      setErrorMsg('Ukuran foto struk atau screenshot maksimal 7 MB.');
+      e.target.value = '';
+      return;
+    }
+
+    const token = await auth.currentUser?.getIdToken();
+    if (!token) {
+      setErrorMsg('Sesi login tidak ditemukan. Silakan masuk ulang.');
+      e.target.value = '';
+      return;
+    }
+
+    setScanning(true);
+    try {
+      const dataUrl = await readFileAsBase64(file);
+      const res = await fetch('/api/scan-receipt', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          imageBase64: dataUrl,
+          mimeType: file.type || 'image/jpeg',
+        }),
+      });
+
+      const payload = (await res.json()) as ScanReceiptResponse;
+      if (!res.ok) {
+        throw new Error(payload.error || 'Gagal memindai struk dengan AI.');
+      }
+
+      const detectedType: TransactionType = payload.type === 'income' ? 'income' : 'expense';
+      const allowedCats = detectedType === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
+      const detectedCategory =
+        payload.category && allowedCats.includes(payload.category as never)
+          ? payload.category
+          : allowedCats[0];
+
+      setType(detectedType);
+      setCategory(detectedCategory);
+      if (typeof payload.amount === 'number' && payload.amount > 0) {
+        setAmountInput(String(Math.round(payload.amount)));
+      }
+      if (payload.transactionDate && SCHEMA_LIMITS.DATE_PATTERN.test(payload.transactionDate)) {
+        setTransactionDate(payload.transactionDate);
+      }
+      if (payload.description) {
+        setDescription(payload.description.slice(0, SCHEMA_LIMITS.DESCRIPTION_MAX));
+      } else if (payload.merchant) {
+        setDescription(payload.merchant.slice(0, SCHEMA_LIMITS.DESCRIPTION_MAX));
+      }
+
+      setScanNotice(
+        payload.confidenceNote ||
+          'Data struk berhasil dibaca AI. Silakan periksa kembali sebelum menyimpan.',
+      );
+    } catch (error) {
+      setErrorMsg(
+        error instanceof Error
+          ? error.message
+          : 'Gagal membaca struk atau screenshot. Coba unggah foto yang lebih jelas.',
+      );
+    } finally {
+      setScanning(false);
+      e.target.value = '';
     }
   }
 
@@ -167,6 +284,57 @@ export function TransactionModal({
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-4">
+              {!editingTransaction && (
+                <div className="p-3.5 bg-brand-soft/50 border border-brand/25 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <Sparkles className="w-4 h-4 text-brand shrink-0 mt-0.5" />
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-ink">
+                        Scan Struk / Screenshot Belanja (AI)
+                      </p>
+                      <p className="text-[11px] text-ink-muted">
+                        Foto struk kasir atau screenshot Shopee, Tokopedia, TikTok Shop untuk isi otomatis.
+                      </p>
+                    </div>
+                  </div>
+                  <label
+                    className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[38px] text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                      scanning
+                        ? 'bg-surface border border-line text-ink-subtle cursor-wait'
+                        : 'bg-surface border border-brand/40 text-brand-ink hover:bg-surface-hover cursor-pointer'
+                    }`}
+                  >
+                    {scanning ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <span>Memindai...</span>
+                      </>
+                    ) : (
+                      <>
+                        <ScanLine className="w-3.5 h-3.5" />
+                        <span>Pilih Foto / Struk</span>
+                      </>
+                    )}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleScanReceiptFile}
+                      disabled={scanning || saving}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+              )}
+
+              {scanNotice && (
+                <p
+                  className="text-xs font-medium text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-lg px-3 py-2"
+                  role="status"
+                >
+                  {scanNotice}
+                </p>
+              )}
+
               <div className="relative grid grid-cols-2 gap-1 p-1 bg-surface-muted rounded-lg">
                 {(
                   [
@@ -278,7 +446,7 @@ export function TransactionModal({
                     onChange={(e) => setMemberName(e.target.value)}
                     className="w-full px-3 py-2.5 min-h-[44px] text-sm text-ink border border-line rounded-lg bg-surface focus:outline-none focus:ring-2 focus:ring-brand/20 focus:border-brand"
                   >
-                    {FAMILY_MEMBERS.map((m) => (
+                    {effectiveMemberOptions.map((m) => (
                       <option key={m} value={m}>
                         {m}
                       </option>

@@ -10,6 +10,7 @@ export interface UserProfile {
   familyName: string;
   linkedSpreadsheetId?: string;
   linkedSpreadsheetTitle?: string;
+  sharedFamilyId?: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }
@@ -54,7 +55,10 @@ export type ActiveTab =
   | 'sources'
   | 'reminders'
   | 'budgets'
+  | 'goals'
+  | 'reports'
   | 'sheets'
+  | 'collab'
   | 'media'
   | 'guide'
   | 'changelog';
@@ -129,6 +133,41 @@ export interface ChangelogEntry {
   summary: string;
   items: string[];
   isCustom?: boolean;
+}
+
+export type GoalCategory =
+  | 'Dana Darurat'
+  | 'Pendidikan'
+  | 'Liburan'
+  | 'Rumah & Renovasi'
+  | 'Kendaraan'
+  | 'Ibadah & Qurban'
+  | 'Lainnya';
+
+export interface SavingsGoal {
+  id: string;
+  title: string;
+  category: GoalCategory;
+  targetAmount: number;
+  savedAmount: number;
+  targetDate: string; // YYYY-MM or ''
+  linkedSourceId: string;
+  notes: string;
+  createdAt: string;
+}
+
+export interface FamilyCollabMember {
+  id: string;
+  name: string;
+  role: string;
+  email: string;
+  addedAt: string;
+}
+
+export interface FamilyCollabSettings {
+  familyCode: string;
+  sharedOwnerUid: string; // optional UID of partner's family book when Firestore shared rules are active
+  members: FamilyCollabMember[];
 }
 
 export interface BillReminder {

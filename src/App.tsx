@@ -3,10 +3,13 @@ import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { collection, doc, limit, onSnapshot, query, where } from 'firebase/firestore';
 import {
+  BarChart3,
   Bell,
   BellRing,
   BookOpen,
   BookOpenCheck,
+  Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Disc3,
@@ -24,6 +27,8 @@ import {
   Plus,
   Radio,
   Square,
+  Target,
+  Users,
   Wallet,
   X,
 } from 'lucide-react';
@@ -39,6 +44,7 @@ import {
   createBillReminder,
   createFundingSource,
   createTransaction,
+  createTransactionsBatch,
   ensureUserProfile,
   FundingSourceInput,
   removeBillReminder,
@@ -50,6 +56,7 @@ import {
   toggleBillReminderActive,
   TransactionInput,
   updateBillReminder,
+  updateFamilyName,
   updateFundingSource,
   updateTransaction,
   upsertCategoryBudget,
@@ -86,16 +93,24 @@ import {
   sendBrowserNotification,
   setBrowserNotificationEnabled,
 } from './lib/notifications';
+import { getSavedGoals, saveGoals } from './lib/goalsStorage';
+import {
+  FamilyExportPackage,
+  getSavedCollabSettings,
+  saveCollabSettings,
+} from './lib/familyCollab';
 import {
   ActiveTab,
   AppBrandingConfig,
   BannerSettings,
   BillReminder,
   CategoryBudget,
+  FamilyCollabSettings,
   FundingSource,
   LayoutMode,
   MusicTrack,
   RadioStation,
+  SavingsGoal,
   ThemeId,
   TransactionItem,
   TransactionType,
@@ -107,13 +122,17 @@ import { AuthGate } from './components/AuthGate';
 import { OverviewView } from './components/OverviewView';
 import { LedgerView } from './components/LedgerView';
 import { FundingSourcesView } from './components/FundingSourcesView';
+import { GoalsView } from './components/GoalsView';
 import { RemindersView } from './components/RemindersView';
 import { BudgetsView } from './components/BudgetsView';
+import { ReportsView } from './components/ReportsView';
 import { GoogleSheetsView } from './components/GoogleSheetsView';
+import { FamilyCollabView } from './components/FamilyCollabView';
 import { ActiveAudioState, MediaView } from './components/MediaView';
 import { GuideView } from './components/GuideView';
 import { ChangelogView } from './components/ChangelogView';
 import { TransactionModal, TransactionPrefill } from './components/TransactionModal';
+import { ImportModal } from './components/ImportModal';
 import { FundingSourceModal } from './components/FundingSourceModal';
 import { ReminderModal } from './components/ReminderModal';
 import { NotificationsModal } from './components/NotificationsModal';
@@ -132,16 +151,29 @@ const NAV_ITEMS: NavItemConfig[] = [
   { id: 'overview', label: 'Ringkasan', mobileLabel: 'Ringkas', group: 'finance', icon: LayoutDashboard },
   { id: 'ledger', label: 'Buku Kas', mobileLabel: 'Kas', group: 'finance', icon: BookOpen },
   { id: 'sources', label: 'Sumber Dana', mobileLabel: 'Sumber', group: 'finance', icon: Wallet },
+  { id: 'goals', label: 'Target Tabungan', mobileLabel: 'Target', group: 'finance', icon: Target },
   { id: 'reminders', label: 'Pengingat', mobileLabel: 'Tagihan', group: 'finance', icon: BellRing },
   { id: 'budgets', label: 'Anggaran', mobileLabel: 'Budget', group: 'finance', icon: PieChart },
+  { id: 'reports', label: 'Tren & PDF', mobileLabel: 'Laporan', group: 'finance', icon: BarChart3 },
   { id: 'sheets', label: 'Google Sheets', mobileLabel: 'Sheets', group: 'finance', icon: FileSpreadsheet },
+  { id: 'collab', label: 'Keluarga & Akun', mobileLabel: 'Keluarga', group: 'utility', icon: Users },
   { id: 'media', label: 'Musik, Radio & YT', mobileLabel: 'Media', group: 'utility', icon: Music },
   { id: 'guide', label: 'Panduan', mobileLabel: 'Panduan', group: 'utility', icon: BookOpenCheck },
   { id: 'changelog', label: 'Log Update', mobileLabel: 'Update', group: 'utility', icon: History },
 ];
 
-const MOBILE_PRIMARY_TABS: ActiveTab[] = ['overview', 'ledger', 'sources', 'reminders', 'media'];
-const TABS_WITHOUT_MONTH_FILTER: ActiveTab[] = ['sources', 'reminders', 'media', 'guide', 'changelog'];
+const MOBILE_PRIMARY_TABS: ActiveTab[] = ['overview', 'ledger', 'goals', 'reminders', 'media'];
+const TOPNAV_PRIMARY_TABS: ActiveTab[] = [
+  'overview',
+  'ledger',
+  'sources',
+  'goals',
+  'reminders',
+  'budgets',
+  'reports',
+];
+const TOPNAV_MORE_TABS: ActiveTab[] = ['sheets', 'collab', 'media', 'guide', 'changelog'];
+const TABS_WITHOUT_MONTH_FILTER: ActiveTab[] = ['sources', 'goals', 'reminders', 'collab', 'media', 'guide', 'changelog'];
 
 function FinanceWorkspace() {
   const [authReady, setAuthReady] = useState(false);
@@ -161,6 +193,8 @@ function FinanceWorkspace() {
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('overview');
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
+  const [desktopMoreOpen, setDesktopMoreOpen] = useState(false);
+  const desktopMoreRef = useRef<HTMLDivElement | null>(null);
   const [monthKey, setMonthKey] = useState<string>(getCurrentMonthKey());
   const [ledgerCategoryFilter, setLedgerCategoryFilter] = useState<string>('all');
 
@@ -238,6 +272,11 @@ function FinanceWorkspace() {
   const [deletingReminder, setDeletingReminder] = useState<BillReminder | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [confirmSignOutOpen, setConfirmSignOutOpen] = useState(false);
+  const [importModalOpen, setImportModalOpen] = useState(false);
+  const [goals, setGoals] = useState<SavingsGoal[]>([]);
+  const [collabSettings, setCollabSettings] = useState<FamilyCollabSettings>(() =>
+    getSavedCollabSettings('default'),
+  );
 
   useEffect(() => {
     applyThemeToDocument(theme);
@@ -256,6 +295,24 @@ function FinanceWorkspace() {
   useEffect(() => {
     saveBannerSettings(bannerSettings);
   }, [bannerSettings]);
+
+  useEffect(() => {
+    if (!desktopMoreOpen) return;
+    function handleOutsideClick(e: MouseEvent) {
+      if (desktopMoreRef.current && !desktopMoreRef.current.contains(e.target as Node)) {
+        setDesktopMoreOpen(false);
+      }
+    }
+    function handleEscape(e: KeyboardEvent) {
+      if (e.key === 'Escape') setDesktopMoreOpen(false);
+    }
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [desktopMoreOpen]);
 
   // Clean up audio engines on unmount
   useEffect(() => {
@@ -313,6 +370,16 @@ function FinanceWorkspace() {
   }, []);
 
   const uid = user?.uid;
+
+  useEffect(() => {
+    if (!uid) {
+      setGoals([]);
+      setCollabSettings(getSavedCollabSettings('default'));
+      return;
+    }
+    setGoals(getSavedGoals(uid));
+    setCollabSettings(getSavedCollabSettings(uid));
+  }, [uid]);
 
   useEffect(() => {
     if (!authReady || !uid) return;
@@ -467,6 +534,11 @@ function FinanceWorkspace() {
     () => liveNotifications.filter((n) => !dismissedIds.includes(n.id)),
     [liveNotifications, dismissedIds],
   );
+
+  const memberOptions = useMemo(() => {
+    const names = collabSettings.members.map((m) => m.name).filter(Boolean);
+    return names.length > 0 ? names : ['Ayah', 'Ibu', 'Bersama'];
+  }, [collabSettings.members]);
 
   useEffect(() => {
     if (!uid || !browserNotifEnabled || dataLoading) return;
@@ -702,6 +774,7 @@ function FinanceWorkspace() {
     if (tab !== 'ledger') setLedgerCategoryFilter('all');
     setActiveTab(tab);
     setMobileMoreOpen(false);
+    setDesktopMoreOpen(false);
   }
 
   function openNewTransaction(type: TransactionType = 'expense') {
@@ -882,11 +955,147 @@ function FinanceWorkspace() {
     await signOutFamilyAccount();
   }
 
+  function handleSaveGoal(goal: SavingsGoal) {
+    if (!uid) return;
+    setGoals((prev) => {
+      const exists = prev.some((g) => g.id === goal.id);
+      const next = exists ? prev.map((g) => (g.id === goal.id ? goal : g)) : [goal, ...prev];
+      saveGoals(uid, next);
+      return next;
+    });
+  }
+
+  function handleDeleteGoal(id: string) {
+    if (!uid) return;
+    setGoals((prev) => {
+      const next = prev.filter((g) => g.id !== id);
+      saveGoals(uid, next);
+      return next;
+    });
+  }
+
+  function handleRecordGoalContribution(goal: SavingsGoal, addAmount: number) {
+    if (!uid) return;
+    setGoals((prev) => {
+      const next = prev.map((g) =>
+        g.id === goal.id ? { ...g, savedAmount: g.savedAmount + addAmount } : g,
+      );
+      saveGoals(uid, next);
+      return next;
+    });
+  }
+
+  function handleUpdateCollabSettings(next: FamilyCollabSettings) {
+    setCollabSettings(next);
+    if (uid) {
+      saveCollabSettings(uid, next);
+    }
+  }
+
+  async function handleUpdateFamilyName(newFamilyName: string) {
+    if (!uid) return;
+    await updateFamilyName(uid, newFamilyName, profile?.displayName || 'Anggota Keluarga');
+  }
+
+  async function handleImportBatchTransactions(items: TransactionInput[]): Promise<number> {
+    if (!uid) return 0;
+    return createTransactionsBatch(uid, items);
+  }
+
+  async function handleImportFamilyPackage(pkg: FamilyExportPackage) {
+    if (!uid) return;
+
+    const sourceByName = new Map(
+      fundingSources.map((s) => [s.name.trim().toLowerCase(), s] as const),
+    );
+
+    if (Array.isArray(pkg.fundingSources)) {
+      for (const src of pkg.fundingSources) {
+        const key = (src.name || '').trim().toLowerCase();
+        if (key && !sourceByName.has(key)) {
+          await createFundingSource(uid, {
+            name: src.name,
+            accountType: src.accountType || 'bank',
+            initialBalance: Number(src.initialBalance) || 0,
+          });
+        }
+      }
+    }
+
+    if (Array.isArray(pkg.transactions) && pkg.transactions.length > 0) {
+      const txInputs: TransactionInput[] = pkg.transactions.map((t) => {
+        const matched = sourceByName.get((t.fundingSourceName || '').trim().toLowerCase());
+        return {
+          type: t.type === 'income' ? 'income' : 'expense',
+          category: t.category || 'Keperluan Rumah Tangga',
+          amount: Math.max(1, Math.round(Number(t.amount) || 0)),
+          fundingSourceId: matched ? matched.id : '',
+          fundingSourceName: t.fundingSourceName || 'Kas Umum',
+          description: t.description || t.category || 'Transaksi Impor',
+          transactionDate: t.transactionDate || `${monthKey}-01`,
+          memberName: t.memberName || 'Bersama',
+        };
+      });
+      await createTransactionsBatch(uid, txInputs);
+    }
+
+    if (Array.isArray(pkg.budgets)) {
+      const budgetByCat = new Map(budgets.map((b) => [b.category, b.id] as const));
+      for (const b of pkg.budgets) {
+        if (b.category) {
+          await upsertCategoryBudget(
+            uid,
+            b.category,
+            Number(b.monthlyLimit) || 0,
+            budgetByCat.get(b.category),
+          );
+        }
+      }
+    }
+
+    if (Array.isArray(pkg.reminders)) {
+      const existingTitles = new Set(reminders.map((r) => r.title.trim().toLowerCase()));
+      for (const r of pkg.reminders) {
+        if (r.title && !existingTitles.has(r.title.trim().toLowerCase())) {
+          const matched = sourceByName.get((r.fundingSourceName || '').trim().toLowerCase());
+          await createBillReminder(uid, {
+            title: r.title,
+            category: r.category || 'Keperluan Rumah Tangga',
+            amount: Math.max(1, Number(r.amount) || 1),
+            dueDay: r.dueDay || 1,
+            remindDaysBefore: r.remindDaysBefore ?? 3,
+            fundingSourceId: matched ? matched.id : '',
+            fundingSourceName: r.fundingSourceName || 'Kas Umum',
+            isActive: Boolean(r.isActive),
+            lastPaidMonth: r.lastPaidMonth || '',
+          });
+        }
+      }
+    }
+
+    if (Array.isArray(pkg.goals) && pkg.goals.length > 0) {
+      setGoals((prev) => {
+        const existingIds = new Set(prev.map((g) => g.id));
+        const merged = [...prev];
+        for (const g of pkg.goals) {
+          if (g && g.title && !existingIds.has(g.id)) {
+            merged.push(g);
+          }
+        }
+        saveGoals(uid, merged);
+        return merged;
+      });
+    }
+  }
+
   const activeNavLabel = NAV_ITEMS.find((n) => n.id === activeTab)?.label || 'Ringkasan';
   const showDesktopSidebar = layout === 'sidebar';
   const activeNotifCount = activeNotifications.length;
   const financeNavItems = NAV_ITEMS.filter((i) => i.group === 'finance');
   const utilityNavItems = NAV_ITEMS.filter((i) => i.group === 'utility');
+  const topNavPrimaryItems = NAV_ITEMS.filter((i) => TOPNAV_PRIMARY_TABS.includes(i.id));
+  const topNavMoreItems = NAV_ITEMS.filter((i) => TOPNAV_MORE_TABS.includes(i.id));
+  const activeTopNavMoreItem = topNavMoreItems.find((i) => i.id === activeTab) || null;
   const mobilePrimaryNavItems = NAV_ITEMS.filter((i) => MOBILE_PRIMARY_TABS.includes(i.id));
   const isMobileMoreTabActive = !MOBILE_PRIMARY_TABS.includes(activeTab);
 
@@ -901,7 +1110,7 @@ function FinanceWorkspace() {
     <div className="min-h-screen bg-canvas text-ink flex">
       {/* Desktop Sidebar (Sidebar Klasik layout only) */}
       {showDesktopSidebar && (
-        <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 bg-surface border-r border-line">
+        <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 bg-surface border-r border-line print:hidden">
           <div className="h-16 px-5 flex items-center justify-between gap-2 border-b border-line">
             <button
               type="button"
@@ -1022,9 +1231,9 @@ function FinanceWorkspace() {
       )}
 
       {/* Main Content Area */}
-      <div className={`flex-1 flex flex-col min-w-0 ${showDesktopSidebar ? 'lg:pl-64' : ''}`}>
+      <div className={`flex-1 flex flex-col min-w-0 ${showDesktopSidebar ? 'lg:pl-64 print:lg:pl-0' : ''}`}>
         {/* Top Bar (56px on mobile, 64px on desktop) */}
-        <header className="h-14 lg:h-16 bg-surface/95 backdrop-blur-md border-b border-line sticky top-0 z-30">
+        <header className="h-14 lg:h-16 bg-surface/95 backdrop-blur-md border-b border-line sticky top-0 z-30 print:hidden">
           <div
             className={`h-full px-4 sm:px-8 flex items-center justify-between gap-2 sm:gap-3 ${
               showDesktopSidebar ? '' : 'max-w-7xl mx-auto w-full'
@@ -1146,45 +1355,172 @@ function FinanceWorkspace() {
           aria-label="Navigasi utama"
           className={`hidden md:block ${
             showDesktopSidebar ? 'lg:hidden' : ''
-          } sticky top-14 lg:top-16 z-20 bg-surface/95 backdrop-blur-md border-b border-line`}
+          } sticky top-14 lg:top-16 z-20 bg-surface/95 backdrop-blur-md border-b border-line print:hidden`}
         >
-          <div className="max-w-7xl w-full mx-auto px-8 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-1 overflow-x-auto">
-              {NAV_ITEMS.map((item) => {
-                const Icon = item.icon;
-                const active = activeTab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => navigateToTab(item.id)}
-                    className={`relative flex items-center gap-1.5 px-2.5 ${
-                      layout === 'compact' ? 'py-2.5' : 'py-3'
-                    } text-xs lg:text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
-                      active ? 'text-brand-ink' : 'text-ink-muted hover:text-ink'
-                    }`}
-                  >
-                    <Icon className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-brand' : ''}`} />
-                    <span>{item.id === 'media' ? 'Media' : item.label}</span>
-                    {item.id === 'reminders' && activeNotifCount > 0 && (
-                      <span className="text-xs font-mono font-semibold tabular-nums text-red-600 dark:text-red-400">
-                        {activeNotifCount}
+          <div className="max-w-7xl w-full mx-auto px-4 sm:px-8 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-0.5 lg:gap-1 min-w-0">
+              <div className="flex items-center gap-0.5 lg:gap-1 overflow-x-auto no-scrollbar">
+                {topNavPrimaryItems.map((item) => {
+                  const Icon = item.icon;
+                  const active = activeTab === item.id;
+                  const compactLabel =
+                    item.id === 'goals'
+                      ? 'Target'
+                      : item.id === 'reports'
+                        ? 'Tren & PDF'
+                        : item.label;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => navigateToTab(item.id)}
+                      className={`relative flex items-center gap-1.5 px-2.5 lg:px-3 ${
+                        layout === 'compact' ? 'py-2.5' : 'py-3'
+                      } text-xs lg:text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
+                        active ? 'text-brand-ink' : 'text-ink-muted hover:text-ink'
+                      }`}
+                    >
+                      <Icon className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-brand' : ''}`} />
+                      <span className="xl:hidden">{compactLabel}</span>
+                      <span className="hidden xl:inline">{item.label}</span>
+                      {item.id === 'reminders' && activeNotifCount > 0 && (
+                        <span className="text-xs font-mono font-semibold tabular-nums text-red-600 dark:text-red-400">
+                          {activeNotifCount}
+                        </span>
+                      )}
+                      {active && (
+                        <motion.span
+                          layoutId="horizontalNavIndicator"
+                          transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                          className="absolute bottom-0 inset-x-2 h-0.5 bg-brand rounded-full"
+                        />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Overflow / Utility Menu Dropdown (never clipped) */}
+              <div ref={desktopMoreRef} className="relative shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setDesktopMoreOpen((prev) => !prev)}
+                  aria-expanded={desktopMoreOpen}
+                  aria-haspopup="menu"
+                  className={`relative flex items-center gap-1.5 px-2.5 lg:px-3 ${
+                    layout === 'compact' ? 'py-2.5' : 'py-3'
+                  } text-xs lg:text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    activeTopNavMoreItem ? 'text-brand-ink' : 'text-ink-muted hover:text-ink'
+                  }`}
+                >
+                  {activeTopNavMoreItem ? (
+                    <>
+                      <activeTopNavMoreItem.icon className="w-3.5 h-3.5 shrink-0 text-brand" />
+                      <span>
+                        {activeTopNavMoreItem.id === 'media'
+                          ? 'Media'
+                          : activeTopNavMoreItem.label}
                       </span>
-                    )}
-                    {active && (
-                      <motion.span
-                        layoutId="horizontalNavIndicator"
-                        transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                        className="absolute bottom-0 inset-x-2 h-0.5 bg-brand rounded-full"
-                      />
-                    )}
-                  </button>
-                );
-              })}
+                    </>
+                  ) : (
+                    <span>Lainnya</span>
+                  )}
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 shrink-0 transition-transform ${
+                      desktopMoreOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                  {activeTopNavMoreItem && (
+                    <motion.span
+                      layoutId="horizontalNavIndicator"
+                      transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                      className="absolute bottom-0 inset-x-2 h-0.5 bg-brand rounded-full"
+                    />
+                  )}
+                </button>
+
+                <AnimatePresence>
+                  {desktopMoreOpen && (
+                    <motion.div
+                      role="menu"
+                      initial={{ opacity: 0, y: 6, scale: 0.98 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: 4, scale: 0.98 }}
+                      transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
+                      className="absolute right-0 lg:left-0 mt-1.5 w-60 bg-surface border border-line rounded-xl shadow-xl p-1.5 z-40 space-y-1"
+                    >
+                      <p className="px-2.5 pt-1 pb-0.5 text-[11px] font-semibold text-ink-subtle">
+                        Integrasi & Keluarga
+                      </p>
+                      {topNavMoreItems
+                        .filter((i) => i.id === 'sheets' || i.id === 'collab')
+                        .map((item) => {
+                          const Icon = item.icon;
+                          const active = activeTab === item.id;
+                          return (
+                            <button
+                              key={item.id}
+                              role="menuitem"
+                              type="button"
+                              onClick={() => navigateToTab(item.id)}
+                              className={`w-full flex items-center justify-between gap-2.5 px-2.5 py-2 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
+                                active
+                                  ? 'bg-brand-soft text-brand-ink'
+                                  : 'text-ink-muted hover:bg-surface-hover hover:text-ink'
+                              }`}
+                            >
+                              <span className="flex items-center gap-2.5">
+                                <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-brand' : 'text-ink-subtle'}`} />
+                                <span>{item.label}</span>
+                              </span>
+                              {active && <Check className="w-3.5 h-3.5 text-brand shrink-0" />}
+                            </button>
+                          );
+                        })}
+
+                      <div className="my-1 border-t border-line-subtle" />
+
+                      <p className="px-2.5 pt-0.5 pb-0.5 text-[11px] font-semibold text-ink-subtle">
+                        Media & Informasi
+                      </p>
+                      {topNavMoreItems
+                        .filter((i) => i.id === 'media' || i.id === 'guide' || i.id === 'changelog')
+                        .map((item) => {
+                          const Icon = item.icon;
+                          const active = activeTab === item.id;
+                          return (
+                            <button
+                              key={item.id}
+                              role="menuitem"
+                              type="button"
+                              onClick={() => navigateToTab(item.id)}
+                              className={`w-full flex items-center justify-between gap-2.5 px-2.5 py-2 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
+                                active
+                                  ? 'bg-brand-soft text-brand-ink'
+                                  : 'text-ink-muted hover:bg-surface-hover hover:text-ink'
+                              }`}
+                            >
+                              <span className="flex items-center gap-2.5">
+                                <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-brand' : 'text-ink-subtle'}`} />
+                                <span>{item.label}</span>
+                              </span>
+                              <span className="flex items-center gap-1.5">
+                                {item.id === 'media' && audioState.isPlaying && (
+                                  <span className="text-[11px] font-medium text-brand-ink">Aktif</span>
+                                )}
+                                {active && <Check className="w-3.5 h-3.5 text-brand shrink-0" />}
+                              </span>
+                            </button>
+                          );
+                        })}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
             </div>
 
             {!showDesktopSidebar && (
-              <p className="hidden xl:block text-xs text-ink-subtle truncate max-w-[200px]">
+              <p className="hidden xl:block text-xs text-ink-subtle truncate max-w-[180px] shrink-0">
                 {profile?.familyName || 'Keluarga Saya'}
               </p>
             )}
@@ -1197,7 +1533,7 @@ function FinanceWorkspace() {
           }`}
         >
           {!TABS_WITHOUT_MONTH_FILTER.includes(activeTab) && (
-            <div className="sm:hidden mb-4 flex items-center justify-between bg-surface border border-line rounded-xl p-1">
+            <div className="sm:hidden mb-4 flex items-center justify-between bg-surface border border-line rounded-xl p-1 print:hidden">
               <button
                 type="button"
                 onClick={() => setMonthKey((prev) => shiftMonthKey(prev, -1))}
@@ -1263,6 +1599,7 @@ function FinanceWorkspace() {
                   initialCategoryFilter={ledgerCategoryFilter}
                   onClearInitialCategory={() => setLedgerCategoryFilter('all')}
                   onOpenNewTransaction={openNewTransaction}
+                  onOpenImportCsv={() => setImportModalOpen(true)}
                   onEditTransaction={openEditTransaction}
                   onDeleteTransaction={setDeletingTx}
                 />
@@ -1275,6 +1612,17 @@ function FinanceWorkspace() {
                   onOpenNewSource={openNewSource}
                   onEditSource={openEditSource}
                   onDeleteSource={setDeletingSource}
+                />
+              )}
+
+              {activeTab === 'goals' && (
+                <GoalsView
+                  goals={goals}
+                  fundingSources={fundingSources}
+                  transactions={transactions}
+                  onSaveGoal={handleSaveGoal}
+                  onDeleteGoal={handleDeleteGoal}
+                  onRecordContribution={handleRecordGoalContribution}
                 />
               )}
 
@@ -1305,6 +1653,16 @@ function FinanceWorkspace() {
                 />
               )}
 
+              {activeTab === 'reports' && (
+                <ReportsView
+                  appName={branding.appName}
+                  familyName={profile?.familyName || 'Keluarga Saya'}
+                  monthKey={monthKey}
+                  transactions={transactions}
+                  fundingSources={fundingSources}
+                />
+              )}
+
               {activeTab === 'sheets' && uid && (
                 <GoogleSheetsView
                   uid={uid}
@@ -1315,6 +1673,23 @@ function FinanceWorkspace() {
                   transactions={transactions}
                   fundingSources={fundingSources}
                   budgets={budgets}
+                />
+              )}
+
+              {activeTab === 'collab' && uid && (
+                <FamilyCollabView
+                  uid={uid}
+                  userEmail={user.email || ''}
+                  familyName={profile?.familyName || 'Keluarga Saya'}
+                  collabSettings={collabSettings}
+                  fundingSources={fundingSources}
+                  transactions={transactions}
+                  budgets={budgets}
+                  reminders={reminders}
+                  goals={goals}
+                  onUpdateCollabSettings={handleUpdateCollabSettings}
+                  onUpdateFamilyName={handleUpdateFamilyName}
+                  onImportFamilyPackage={handleImportFamilyPackage}
                 />
               )}
 
@@ -1365,7 +1740,7 @@ function FinanceWorkspace() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 12 }}
             transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-            className="fixed bottom-18 md:bottom-5 right-3 left-3 md:left-auto md:w-80 z-30 bg-surface border border-line rounded-xl px-3.5 py-2.5 shadow-lg flex items-center justify-between gap-2.5"
+            className="fixed bottom-18 md:bottom-5 right-3 left-3 md:left-auto md:w-80 z-30 bg-surface border border-line rounded-xl px-3.5 py-2.5 shadow-lg flex items-center justify-between gap-2.5 print:hidden"
           >
             <button
               type="button"
@@ -1422,7 +1797,7 @@ function FinanceWorkspace() {
       {/* Mobile Fixed Bottom Thumb-Zone Navigation (64px) */}
       <nav
         aria-label="Navigasi utama mobile"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-30 h-16 bg-surface/95 backdrop-blur-md border-t border-line grid grid-cols-6 items-center"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-30 h-16 bg-surface/95 backdrop-blur-md border-t border-line grid grid-cols-6 items-center print:hidden"
       >
         {mobilePrimaryNavItems.map((item) => {
           const Icon = item.icon;
@@ -1506,7 +1881,7 @@ function FinanceWorkspace() {
               </div>
 
               <div className="grid grid-cols-2 gap-2.5">
-                {(['budgets', 'sheets', 'guide', 'changelog'] as ActiveTab[]).map((tabId) => {
+                {(['sources', 'budgets', 'reports', 'sheets', 'collab', 'guide', 'changelog'] as ActiveTab[]).map((tabId) => {
                   const cfg = NAV_ITEMS.find((n) => n.id === tabId);
                   if (!cfg) return null;
                   const Icon = cfg.icon;
@@ -1597,12 +1972,21 @@ function FinanceWorkspace() {
         prefillTransaction={txPrefill}
         defaultType={txDefaultType}
         fundingSources={fundingSources}
+        memberOptions={memberOptions}
         onClose={() => {
           setTxModalOpen(false);
           setTxPrefill(null);
           setPayingReminderId(null);
         }}
         onSave={handleSaveTransaction}
+      />
+
+      <ImportModal
+        open={importModalOpen}
+        fundingSources={fundingSources}
+        memberOptions={memberOptions}
+        onImportBatch={handleImportBatchTransactions}
+        onClose={() => setImportModalOpen(false)}
       />
 
       <FundingSourceModal

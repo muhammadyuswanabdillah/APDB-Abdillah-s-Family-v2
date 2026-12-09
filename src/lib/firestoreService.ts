@@ -157,6 +157,47 @@ export async function removeTransaction(transactionId: string): Promise<void> {
   }
 }
 
+export async function createTransactionsBatch(
+  ownerId: string,
+  items: TransactionInput[],
+): Promise<number> {
+  if (items.length === 0) return 0;
+  const CHUNK_SIZE = 400;
+  let totalWritten = 0;
+
+  for (let i = 0; i < items.length; i += CHUNK_SIZE) {
+    const slice = items.slice(i, i + CHUNK_SIZE);
+    const batch = writeBatch(db);
+    for (const input of slice) {
+      const amount = Math.min(Math.max(Number(input.amount) || 0, 1), SCHEMA_LIMITS.MAX_AMOUNT);
+      const transactionDate = SCHEMA_LIMITS.DATE_PATTERN.test(input.transactionDate)
+        ? input.transactionDate
+        : `${getCurrentMonthKey()}-01`;
+      const ref = doc(collection(db, 'transactions'));
+      batch.set(ref, {
+        ownerId,
+        type: input.type,
+        category: clampText(input.category, SCHEMA_LIMITS.CATEGORY_MAX, 'Lainnya'),
+        amount,
+        fundingSourceId: input.fundingSourceId.trim().slice(0, 128),
+        fundingSourceName: clampText(input.fundingSourceName, SCHEMA_LIMITS.NAME_MAX, 'Kas Umum'),
+        description: clampText(input.description, SCHEMA_LIMITS.DESCRIPTION_MAX, input.category),
+        transactionDate,
+        memberName: clampText(input.memberName, SCHEMA_LIMITS.MEMBER_MAX, 'Bersama'),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      totalWritten += 1;
+    }
+    try {
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, 'transactions');
+    }
+  }
+  return totalWritten;
+}
+
 export interface FundingSourceInput {
   name: string;
   accountType: AccountType;

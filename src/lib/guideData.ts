@@ -291,4 +291,149 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       'Semua perubahan fitur sejak versi pertama v1.0.0 terdokumentasi urut dari yang terbaru hingga awal pembuatan aplikasi.',
     ],
   },
+  {
+    id: 'ai-receipt-scan',
+    order: '10',
+    title: 'Scan Struk Belanja & Screenshot Marketplace (AI)',
+    summary:
+      'Cara mencatat pengeluaran atau pemasukan lebih cepat dengan memindai foto struk kasir atau tangkapan layar checkout Shopee, Tokopedia, TikTok Shop, dan transfer bank.',
+    targetTab: 'ledger',
+    targetLabel: 'Buka Buku Kas',
+    steps: [
+      {
+        title: 'Buka formulir Catat Transaksi',
+        detail:
+          'Klik tombol "+ Catat Transaksi" di pojok kanan atas atau dari halaman Buku Kas.',
+      },
+      {
+        title: 'Unggah foto struk atau screenshot checkout',
+        detail:
+          'Pada kotak "Scan Struk / Screenshot Belanja (AI)" di bagian atas formulir, pilih foto struk belanja atau screenshot pesanan marketplace dari galeri HP/komputer Anda.',
+      },
+      {
+        title: 'Periksa hasil pengisian otomatis & simpan',
+        detail:
+          'Sistem AI akan mengisi Jenis Transaksi, Kategori, Nominal, Tanggal, dan Keterangan toko secara otomatis. Pastikan nominal dan sumber dana sudah sesuai lalu klik "Simpan Transaksi".',
+      },
+    ],
+    tips: [
+      'Gunakan gambar yang terang dan menampilkan total pembayaran agar pembacaan nominal oleh AI lebih akurat.',
+    ],
+  },
+  {
+    id: 'csv-marketplace-import',
+    order: '11',
+    title: 'Impor CSV Belanja Marketplace & Mutasi Bank',
+    summary:
+      'Cara mengimpor puluhan hingga ratusan riwayat pesanan Shopee/Tokopedia/TikTok Shop atau mutasi rekening bank sekaligus melalui file CSV.',
+    targetTab: 'ledger',
+    targetLabel: 'Buka Buku Kas & Impor',
+    steps: [
+      {
+        title: 'Unduh file CSV dari marketplace atau e-banking',
+        detail:
+          'Ekspor riwayat pesanan/penjualan dari Shopee Seller, Tokopedia, TikTok Shop, atau unduh mutasi rekening (.csv/.tsv) dari layanan perbankan Anda.',
+      },
+      {
+        title: 'Buka modal Impor CSV / Marketplace',
+        detail:
+          'Masuk ke menu "Buku Kas", lalu klik tombol "Impor CSV / Marketplace" di sebelah tombol Unduh CSV.',
+      },
+      {
+        title: 'Sesuaikan pemetaan kolom & pratinjau',
+        detail:
+          'Pilih file CSV, tentukan jenis laporan (Deteksi Otomatis, Belanja Marketplace, atau Pencairan Toko), pilih Sumber Dana tujuan, periksa baris yang dicentang pada tabel pratinjau, lalu klik "Impor Transaksi".',
+      },
+    ],
+    tips: [
+      'Anda dapat mengubah kategori per baris langsung di tabel pratinjau sebelum data masuk ke Buku Kas.',
+    ],
+  },
+  {
+    id: 'savings-goals',
+    order: '12',
+    title: 'Merencanakan Target Tabungan Keluarga',
+    summary:
+      'Cara menetapkan target Dana Darurat, Pendidikan Anak, Liburan, atau Qurban lengkap dengan hitungan setoran bulanan otomatis.',
+    targetTab: 'goals',
+    targetLabel: 'Buka Target Tabungan',
+    steps: [
+      {
+        title: 'Tambah target baru',
+        detail:
+          'Buka menu "Target Tabungan", klik "+ Tambah Target", lalu isi nama target, kategori, target nominal, dan bulan target tercapai.',
+      },
+      {
+        title: 'Pilih mode pelacakan saldo',
+        detail:
+          'Anda bisa memilih "Catat Manual" untuk menambah progres setoran secara berkala, atau menautkan target ke salah satu Sumber Dana (misalnya rekening tabungan khusus) agar progres mengikuti saldo rekening secara otomatis.',
+      },
+      {
+        title: 'Pantau saran sisihan bulanan',
+        detail:
+          'Jika bulan target diisi, aplikasi menghitung otomatis berapa Rupiah yang perlu disisihkan tiap bulan hingga target tercapai.',
+      },
+    ],
+    tips: [
+      'Memisahkan rekening khusus tabungan pada menu Sumber Dana memudahkan pelacakan target otomatis.',
+    ],
+  },
+  {
+    id: 'trends-pdf-report',
+    order: '13',
+    title: 'Melihat Grafik Tren 6–12 Bulan & Cetak PDF',
+    summary:
+      'Cara membandingkan kesehatan arus kas keluarga lintas bulan dan menyimpan laporan resmi dalam format PDF.',
+    targetTab: 'reports',
+    targetLabel: 'Buka Tren & PDF',
+    steps: [
+      {
+        title: 'Pilih rentang 6 atau 12 bulan',
+        detail:
+          'Masuk ke menu "Tren & PDF", lalu pilih tombol "6 Bulan" atau "12 Bulan" untuk melihat perbandingan pemasukan dan pengeluaran per bulan.',
+      },
+      {
+        title: 'Evaluasi rasio tabungan & pos terbesar',
+        detail:
+          'Periksa Rasio Tabungan di kartu KPI atas, tabel selisih bersih bulanan, serta daftar kategori pengeluaran terbesar selama periode tersebut.',
+      },
+      {
+        title: 'Cetak atau Simpan sebagai PDF',
+        detail:
+          'Klik tombol "Cetak / Simpan PDF", lalu pilih "Save as PDF" pada dialog cetak browser untuk menyimpan dokumen laporan keuangan keluarga yang bersih.',
+      },
+    ],
+    tips: [
+      'Gunakan pemilih bulan di header atas jika ingin menggeser bulan akhir periode laporan.',
+    ],
+  },
+  {
+    id: 'family-multi-account',
+    order: '14',
+    title: 'Kelola Anggota Pencatat & Sinkronisasi Multi-Akun',
+    summary:
+      'Cara menambah nama anggota keluarga baru pada pilihan pencatat transaksi serta memindahkan/berbagi buku kas antar akun Google.',
+    targetTab: 'collab',
+    targetLabel: 'Buka Keluarga & Akun',
+    steps: [
+      {
+        title: 'Tambah anggota keluarga kustom',
+        detail:
+          'Buka menu "Keluarga & Akun", masukkan nama anggota (misalnya "Kakak", "Adik", atau "Nenek") beserta perannya. Nama tersebut otomatis tersedia di dropdown pencatat transaksi.',
+      },
+      {
+        title: 'Ekspor & Impor Paket Keluarga (.JSON)',
+        detail:
+          'Klik "Ekspor Paket Keluarga" untuk mengunduh seluruh sumber dana, transaksi, anggaran, pengingat, dan target tabungan ke satu file .json, lalu impor di akun Google pasangan atau perangkat cadangan.',
+      },
+      {
+        title: 'Sinkronisasi real-time satu akun keluarga',
+        detail:
+          'Untuk pencatatan bersama yang langsung muncul seketika di dua ponsel tanpa ekspor manual, gunakan satu akun Google keluarga bersama di kedua perangkat.',
+      },
+    ],
+    tips: [
+      'Lakukan Ekspor Paket Keluarga secara berkala sebagai cadangan offline yang aman di penyimpanan pribadi Anda.',
+    ],
+  },
 ];

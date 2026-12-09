@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowDownLeft, ArrowUpRight, Download, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, Download, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react';
 import {
   EXPENSE_CATEGORIES,
   formatMonthLabel,
@@ -17,6 +17,7 @@ interface LedgerViewProps {
   initialCategoryFilter: string;
   onClearInitialCategory: () => void;
   onOpenNewTransaction: (type?: TransactionType) => void;
+  onOpenImportCsv: () => void;
   onEditTransaction: (tx: TransactionItem) => void;
   onDeleteTransaction: (tx: TransactionItem) => void;
 }
@@ -29,6 +30,7 @@ export function LedgerView({
   initialCategoryFilter,
   onClearInitialCategory,
   onOpenNewTransaction,
+  onOpenImportCsv,
   onEditTransaction,
   onDeleteTransaction,
 }: LedgerViewProps) {
@@ -157,7 +159,15 @@ export function LedgerView({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={onOpenImportCsv}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] text-xs font-medium text-brand-ink bg-brand-soft hover:opacity-90 rounded-lg transition-opacity whitespace-nowrap"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              <span>Impor CSV / Marketplace</span>
+            </button>
             <button
               type="button"
               onClick={handleExportCsv}

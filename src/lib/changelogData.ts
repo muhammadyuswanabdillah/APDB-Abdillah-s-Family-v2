@@ -2,6 +2,22 @@ import { ChangelogEntry } from '../types/finance';
 
 export const BUILTIN_CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: 'v2.3.0',
+    version: 'v2.3.0',
+    date: '2026-12-09',
+    title: 'Scan Struk AI, Impor CSV Marketplace, Target Tabungan, Grafik Tren PDF & Multi-Akun',
+    category: 'fitur',
+    summary:
+      'Menghadirkan integrasi belanja marketplace via Scan Struk AI dan Impor CSV, perencanaan Target Tabungan, laporan grafik tren 6–12 bulan dengan ekspor PDF, serta manajemen anggota keluarga multi-akun.',
+    items: [
+      'Scan Struk & Screenshot Belanja (AI): Unggah foto struk minimarket atau screenshot checkout Shopee/Tokopedia/TikTok Shop di formulir transaksi untuk mengisi nominal, tanggal, kategori, dan keterangan otomatis lewat server AI.',
+      'Impor CSV Marketplace & Mutasi Bank: Unggah file .csv/.tsv dari Shopee, Tokopedia, TikTok Shop, mutasi bank, atau ekspor Kas Keluarga lengkap dengan pemetaan kolom, pratinjau, dan impor massal.',
+      'Menu Target Tabungan: Buat target Dana Darurat, Pendidikan Anak, Liburan, atau Qurban lengkap dengan estimasi setoran bulanan dan penautan saldo rekening.',
+      'Menu Tren & PDF: Visualisasi grafik perbandingan pemasukan vs pengeluaran 6 atau 12 bulan terakhir, rasio tabungan, pos pengeluaran terbesar, serta tombol Cetak / Simpan PDF.',
+      'Menu Keluarga & Multi-Akun: Tambah anggota pencatat kustom (mis. Kakak, Adik, Nenek), salin kode keluarga, serta ekspor/impor paket data .json untuk sinkronisasi antar akun Google.',
+    ],
+  },
+  {
     id: 'v2.2.0',
     version: 'v2.2.0',
     date: '2026-12-09',
