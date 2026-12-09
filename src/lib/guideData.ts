@@ -1,0 +1,294 @@
+import { ActiveTab } from '../types/finance';
+
+export interface GuideSection {
+  id: string;
+  order: string;
+  title: string;
+  summary: string;
+  targetTab: ActiveTab;
+  targetLabel: string;
+  steps: Array<{
+    title: string;
+    detail: string;
+  }>;
+  tips: string[];
+}
+
+export const GUIDE_SECTIONS: GuideSection[] = [
+  {
+    id: 'start-login',
+    order: '01',
+    title: 'Memulai Aplikasi & Masuk dengan Akun Google',
+    summary:
+      'Langkah pertama membuka aplikasi, menghubungkan akun Google, dan menyiapkan data awal keluarga.',
+    targetTab: 'overview',
+    targetLabel: 'Buka Ringkasan',
+    steps: [
+      {
+        title: 'Masuk menggunakan Google',
+        detail:
+          'Pada halaman awal, klik tombol "Masuk dengan Google". Pilih akun Google yang akan digunakan untuk menyimpan seluruh buku kas keluarga Anda secara terenkripsi di Firestore.',
+      },
+      {
+        title: 'Uji coba cepat dengan Contoh Data (Opsional)',
+        detail:
+          'Jika baru pertama kali memakai aplikasi dan data masih kosong, klik tombol "Muat Contoh Data" di halaman Ringkasan. Sistem akan membuat contoh rekening, dompet tunai, serta transaksi bulan berjalan.',
+      },
+      {
+        title: 'Pilih bulan laporan di bagian atas',
+        detail:
+          'Gunakan panah kiri dan kanan pada pemilih bulan di header atas untuk berpindah antar periode bulan.',
+      },
+    ],
+    tips: [
+      'Gunakan satu akun Google keluarga yang sama agar catatan Ayah, Ibu, dan pengeluaran Bersama terkumpul dalam satu buku kas.',
+    ],
+  },
+  {
+    id: 'header-banner',
+    order: '02',
+    title: 'Mengganti Nama Header, Tema & Slideshow Banner',
+    summary:
+      'Cara mempersonalisasi nama aplikasi pada header, memilih layout dan tema warna, serta mengatur slideshow banner beranda.',
+    targetTab: 'overview',
+    targetLabel: 'Lihat Banner di Ringkasan',
+    steps: [
+      {
+        title: 'Buka pengaturan Tampilan, Header & Banner',
+        detail:
+          'Klik tombol "Layout & Tema" di sidebar kiri, tombol "Tampilan" di bar atas, atau klik langsung teks nama aplikasi pada header.',
+      },
+      {
+        title: 'Ganti nama aplikasi & subjudul',
+        detail:
+          'Pada tab "Header & Banner", ubah kolom Nama Header / Aplikasi (misalnya "Kas Keluarga Abdillah") dan subjudul sesuai selera. Perubahan langsung tersimpan dan memperbarui judul browser.',
+      },
+      {
+        title: 'Kelola Slideshow Banner',
+        detail:
+          'Aktifkan atau nonaktifkan slideshow banner, atur kecepatan putar otomatis (4, 7, atau 10 detik), edit teks slide yang ada, atau tambahkan slide baru dengan tautan gambar atau latar gradasi.',
+      },
+      {
+        title: 'Pilih Layout & Tema Warna',
+        detail:
+          'Pindah ke tab "Layout & Tema" untuk memilih antara Sidebar Klasik, Atas Terpadu, atau Ringkas & Padat serta 4 tema warna termasuk Mode Malam Gelap.',
+      },
+    ],
+    tips: [
+      'Anda juga dapat menekan tombol "Atur Banner" langsung di pojok kanan bawah slideshow pada halaman Ringkasan.',
+    ],
+  },
+  {
+    id: 'funding-sources',
+    order: '03',
+    title: 'Mengelola Sumber Dana (Rekening, Tunai & Dompet)',
+    summary:
+      'Cara mendaftarkan rekening bank, uang tunai, dompet digital, dan tabungan keluarga agar saldo selalu akurat.',
+    targetTab: 'sources',
+    targetLabel: 'Buka Sumber Dana',
+    steps: [
+      {
+        title: 'Buka menu Sumber Dana',
+        detail:
+          'Pilih menu "Sumber Dana" pada navigasi utama untuk melihat seluruh kantong keuangan keluarga beserta rincian total masuk, total keluar, dan saldo terkini.',
+      },
+      {
+        title: 'Tambah Sumber Dana baru',
+        detail:
+          'Klik "+ Tambah Sumber Dana", lalu isi nama akun (misalnya "BCA Utama" atau "Dompet Tunai Rumah"), pilih jenis akun (Rekening Bank, Uang Tunai, Dompet Digital, atau Tabungan), dan masukkan Saldo Awal.',
+      },
+      {
+        title: 'Perbarui atau rapikan daftar sumber dana',
+        detail:
+          'Gunakan ikon pensil untuk mengubah nama atau saldo awal jika ada penyesuaian, atau ikon tempat sampah untuk menghapus sumber dana yang tidak lagi dipakai.',
+      },
+    ],
+    tips: [
+      'Saldo saat ini dihitung otomatis dari Saldo Awal + Total Pemasukan - Total Pengeluaran yang terhubung ke sumber dana tersebut.',
+    ],
+  },
+  {
+    id: 'ledger-transactions',
+    order: '04',
+    title: 'Mencatat Pemasukan & Pengeluaran di Buku Kas',
+    summary:
+      'Panduan mencatat transaksi harian, menyaring berdasarkan pos pengeluaran, dan mencari catatan lama.',
+    targetTab: 'ledger',
+    targetLabel: 'Buka Buku Kas',
+    steps: [
+      {
+        title: 'Klik tombol Catat Transaksi',
+        detail:
+          'Tombol utama "+ Catat Transaksi" selalu tersedia di pojok kanan atas layar dari halaman mana pun.',
+      },
+      {
+        title: 'Pilih jenis, kategori, dan sumber dana',
+        detail:
+          'Pilih "Pengeluaran" atau "Pemasukan", tentukan kategori (9 pos rutin rumah tangga atau 5 kategori pemasukan), pilih sumber dana, tanggal, anggota keluarga (Ayah/Ibu/Bersama), nominal, serta keterangan singkat.',
+      },
+      {
+        title: 'Saring dan cari di Buku Kas',
+        detail:
+          'Masuk ke menu "Buku Kas" untuk menyaring transaksi berdasarkan bulan terpilih, jenis transaksi, kategori, sumber dana, atau kata kunci keterangan.',
+      },
+      {
+        title: 'Klik grafik donat untuk filter cepat',
+        detail:
+          'Di halaman Ringkasan, Anda dapat menyentuh potongan grafik donat atau baris kategori untuk langsung melompat ke Buku Kas yang sudah tersaring pada kategori tersebut.',
+      },
+    ],
+    tips: [
+      'Pastikan sumber dana sudah dibuat terlebih dahulu sebelum mencatat transaksi agar saldo tiap rekening terhitung tepat.',
+    ],
+  },
+  {
+    id: 'budgets',
+    order: '05',
+    title: 'Menetapkan Batas Anggaran Bulanan',
+    summary:
+      'Cara mengatur pagu belanja bulanan pada 9 pos pengeluaran keluarga agar arus kas tetap terkendali.',
+    targetTab: 'budgets',
+    targetLabel: 'Buka Anggaran',
+    steps: [
+      {
+        title: 'Buka menu Anggaran',
+        detail:
+          'Pilih "Anggaran" untuk melihat daftar 9 kategori pengeluaran beserta total yang sudah terpakai pada bulan terpilih.',
+      },
+      {
+        title: 'Isi batas anggaran tiap pos',
+        detail:
+          'Masukkan nominal batas bulanan pada kolom kategori (misalnya Rp 2.500.000 untuk Keperluan Rumah Tangga), lalu klik "Simpan".',
+      },
+      {
+        title: 'Pantau status warna indikator',
+        detail:
+          'Indikator hijau menandakan pengeluaran aman, kuning berarti mendekati batas (>=85%), dan merah menandakan pengeluaran sudah melewati anggaran.',
+      },
+    ],
+    tips: [
+      'Isi angka 0 lalu simpan jika Anda ingin menonaktifkan batas anggaran pada kategori tertentu.',
+    ],
+  },
+  {
+    id: 'reminders',
+    order: '06',
+    title: 'Mengatur Pengingat Tagihan Rutin & Notifikasi',
+    summary:
+      'Cara menjadwalkan tagihan bulanan seperti KPR, listrik, dan internet lengkap dengan notifikasi pengingat.',
+    targetTab: 'reminders',
+    targetLabel: 'Buka Pengingat',
+    steps: [
+      {
+        title: 'Buat jadwal pengingat baru',
+        detail:
+          'Buka menu "Pengingat", klik "+ Tambah Pengingat" (atau "Muat Contoh Tagihan" untuk isi cepat), lalu masukkan nama tagihan, kategori, estimasi nominal, tanggal jatuh tempo (1–31), dan berapa hari sebelumnya ingin diingatkan.',
+      },
+      {
+        title: 'Aktifkan notifikasi browser (Opsional)',
+        detail:
+          'Klik tombol notifikasi di halaman Pengingat untuk mengizinkan browser memunculkan pemberitahuan saat ada tagihan jatuh tempo atau terlambat.',
+      },
+      {
+        title: 'Bayar tagihan dalam satu klik',
+        detail:
+          'Saat tagihan sudah dibayar, klik tombol "Bayar Sekarang" pada kartu tagihan. Formulir transaksi akan terisi otomatis dan status tagihan langsung berubah menjadi Lunas Bulan Ini.',
+      },
+    ],
+    tips: [
+      'Ikon lonceng di header atas selalu menampilkan jumlah peringatan aktif termasuk tagihan mendesak dan anggaran yang melebihi batas.',
+    ],
+  },
+  {
+    id: 'google-sheets',
+    order: '07',
+    title: 'Sinkronisasi Laporan ke Google Sheets',
+    summary:
+      'Panduan mengekspor seluruh ringkasan keuangan, buku kas, sumber dana, dan anggaran ke spreadsheet Google Drive Anda.',
+    targetTab: 'sheets',
+    targetLabel: 'Buka Google Sheets',
+    steps: [
+      {
+        title: 'Hubungkan akses Google Sheets',
+        detail:
+          'Buka menu "Google Sheets" dan klik "Hubungkan Google Sheets" untuk memberikan izin baca/tulis spreadsheet pada sesi ini.',
+      },
+      {
+        title: 'Buat spreadsheet baru atau tautkan file lama',
+        detail:
+          'Pilih "Buat & Ekspor Laporan" untuk membuat file baru otomatis berisi 4 tab (Ringkasan, Buku Kas, Sumber Dana, Anggaran), atau tempel URL Google Sheets yang sudah Anda miliki.',
+      },
+      {
+        title: 'Sinkronkan & pratinjau isi sheet',
+        detail:
+          'Setiap kali ada pembaruan transaksi, klik "Sinkronkan Laporan Sekarang" lalu konfirmasi. Anda dapat memeriksa isi tiap tab langsung di bagian Pratinjau Isi Sheet.',
+      },
+    ],
+    tips: [
+      'Melepas tautan di aplikasi ("Putuskan") tidak akan menghapus file spreadsheet asli yang ada di Google Drive Anda.',
+    ],
+  },
+  {
+    id: 'media-player',
+    order: '08',
+    title: 'Menggunakan Pemutar Musik, Radio & YouTube',
+    summary:
+      'Cara memutar audio relaksasi, lagu lokal, siaran radio online, maupun video YouTube sambil tetap mencatat keuangan.',
+    targetTab: 'media',
+    targetLabel: 'Buka Pemutar Media',
+    steps: [
+      {
+        title: 'Pilih jenis media di menu Media',
+        detail:
+          'Buka menu "Media" lalu pilih tab Musik, Radio, atau YouTube sesuai kebutuhan keluarga.',
+      },
+      {
+        title: 'Putar Musik atau unggah lagu sendiri',
+        detail:
+          'Putar salah satu dari 4 musik ambient bawaan yang bekerja tanpa internet, atau tambahkan file MP3/WAV dari perangkat serta URL audio ke daftar putar pribadi.',
+      },
+      {
+        title: 'Dengarkan Radio Streaming & tambah stasiun',
+        detail:
+          'Pilih stasiun radio yang tersedia atau tambahkan URL stream radio favorit keluarga. Musik dan radio tetap berputar melalui mini-player meski Anda berpindah ke tab Ringkasan atau Buku Kas.',
+      },
+      {
+        title: 'Tonton video YouTube langsung di aplikasi',
+        detail:
+          'Pada tab YouTube, tempelkan tautan video YouTube atau ID video (contoh: youtube.com/watch?v=...) untuk langsung memutar dan menyimpannya ke daftar putar.',
+      },
+    ],
+    tips: [
+      'Gunakan penggeser volume di bagian atas pemutar media atau tombol jeda pada mini-player mengambang untuk kontrol cepat.',
+    ],
+  },
+  {
+    id: 'changelog',
+    order: '09',
+    title: 'Memantau Riwayat Pembaruan di Log Update',
+    summary:
+      'Cara menelusuri catatan versi sejak awal aplikasi dibuat menggunakan fitur pencarian, filter kategori, dan pagination.',
+    targetTab: 'changelog',
+    targetLabel: 'Buka Log Update',
+    steps: [
+      {
+        title: 'Buka menu Log Update',
+        detail:
+          'Pilih "Log Update" untuk melihat daftar kronologis pembaruan aplikasi lengkap dengan nomor versi, tanggal rilis, dan rincian perubahan.',
+      },
+      {
+        title: 'Gunakan pencarian & filter kategori',
+        detail:
+          'Ketik kata kunci (misalnya "Google Sheets", "2026", atau "v1.5") pada kolom pencarian, atau pilih kategori Fitur Baru, Peningkatan, Keamanan, dan Perbaikan.',
+      },
+      {
+        title: 'Navigasi halaman & catat update kustom',
+        detail:
+          'Gunakan kontrol pagination di bagian bawah untuk berpindah halaman, ubah jumlah tampilan (5 atau 10 per halaman), atau klik "+ Catat Update" untuk menambah catatan rilis keluarga Anda sendiri.',
+      },
+    ],
+    tips: [
+      'Semua perubahan fitur sejak versi pertama v1.0.0 terdokumentasi urut dari yang terbaru hingga awal pembuatan aplikasi.',
+    ],
+  },
+];

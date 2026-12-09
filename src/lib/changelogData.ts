@@ -1,0 +1,217 @@
+import { ChangelogEntry } from '../types/finance';
+
+export const BUILTIN_CHANGELOG_ENTRIES: ChangelogEntry[] = [
+  {
+    id: 'v2.2.0',
+    version: 'v2.2.0',
+    date: '2026-12-09',
+    title: 'Menu Panduan Interaktif & Log Update Lengkap',
+    category: 'fitur',
+    summary:
+      'Menambahkan halaman panduan langkah demi langkah untuk seluruh fitur aplikasi serta halaman riwayat pembaruan lengkap dengan pencarian dan pagination.',
+    items: [
+      'Menu Panduan dengan pencarian topik, daftar isi cepat, langkah bernomor, tips praktis, dan tombol pintasan ke halaman terkait.',
+      'Menu Log Update yang mencatat seluruh riwayat pembaruan dari versi awal v1.0.0 hingga versi terbaru.',
+      'Fitur pencarian teks, filter kategori pembaruan, pengaturan jumlah baris per halaman, dan navigasi halaman (pagination).',
+      'Kemampuan menambahkan catatan update kustom keluarga langsung dari menu Log Update.',
+    ],
+  },
+  {
+    id: 'v2.1.0',
+    version: 'v2.1.0',
+    date: '2026-12-09',
+    title: 'Pemutar Musik, Radio Streaming, dan YouTube',
+    category: 'fitur',
+    summary:
+      'Menghadirkan pusat media terintegrasi dengan pemutar audio ambient, unggah lagu lokal, streaming radio online, dan pemutar YouTube.',
+    items: [
+      'Pemutar Musik bawaan dengan 4 soundscape relaksasi (Web Audio API) serta dukungan unggah file audio lokal (MP3/WAV/OGG) dan URL audio.',
+      'Pemutar Radio Online dengan daftar stasiun siap putar dan formulir tambah stasiun radio kustom keluarga.',
+      'Pemutar YouTube responsif untuk menempelkan tautan video/Shorts/ID dan menyimpannya ke daftar putar.',
+      'Mini-player mengambang yang tetap aktif saat pengguna berpindah ke Ringkasan, Buku Kas, atau menu lain.',
+    ],
+  },
+  {
+    id: 'v2.0.0',
+    version: 'v2.0.0',
+    date: '2026-12-09',
+    title: 'Kustomisasi Nama Header & Slideshow Banner Beranda',
+    category: 'fitur',
+    summary:
+      'Pengguna kini dapat mengganti nama aplikasi pada header secara bebas serta menampilkan slideshow banner interaktif di halaman Ringkasan.',
+    items: [
+      'Pengaturan ganti nama aplikasi dan subjudul header dari modal Tampilan, Header & Banner maupun klik cepat di header.',
+      'Slideshow Banner 16:9 dengan transisi halus, navigasi panah, indikator slide, jeda/putar otomatis, dan tombol aksi cepat.',
+      'Editor Slide Banner untuk mengedit isi, menambah slide baru, mengatur interval otomatis, atau menyembunyikan banner.',
+    ],
+  },
+  {
+    id: 'v1.9.0',
+    version: 'v1.9.0',
+    date: '2026-12-08',
+    title: 'Migrasi Repositori GitHub & Optimasi Build Vite',
+    category: 'peningkatan',
+    summary:
+      'Menyelaraskan proyek dari repositori GitHub APDB-Abdillah-s-Family agar berjalan stabil di lingkungan Node.js dan Vite 8.',
+    items: [
+      'Standardisasi dependensi ke npm serta pembersihan lockfile non-npm.',
+      'Verifikasi kompilasi TypeScript dan bundling Vite tanpa error pada seluruh komponen.',
+    ],
+  },
+  {
+    id: 'v1.8.5',
+    version: 'v1.8.5',
+    date: '2026-11-28',
+    title: 'Penyempurnaan Navigasi Mobile & Angka Tabular',
+    category: 'peningkatan',
+    summary:
+      'Menyesuaikan ukuran target sentuh minimal 44px pada perangkat seluler dan merapikan format angka Rupiah agar sejajar vertikal.',
+    items: [
+      'Penerapan font JetBrains Mono dengan tabular-nums di seluruh kartu KPI, tabel Buku Kas, dan rincian anggaran.',
+      'Animasi angka saldo (AnimatedRupiah) dan transisi antar-tab menggunakan Motion dengan dukungan prefers-reduced-motion.',
+    ],
+  },
+  {
+    id: 'v1.8.0',
+    version: 'v1.8.0',
+    date: '2026-11-15',
+    title: 'Penguatan Aturan Keamanan Firestore & Validasi Skema',
+    category: 'keamanan',
+    summary:
+      'Memperketat aturan akses Cloud Firestore agar setiap dokumen transaksi, sumber dana, anggaran, dan pengingat terisolasi per akun pemilik.',
+    items: [
+      'Penambahan aturan validasi tipe data, batas panjang karakter, dan rentang nominal pada firestore.rules.',
+      'Verifikasi kepemilikan fundingSourceId lintas koleksi saat menyimpan transaksi dan pengingat tagihan.',
+      'Penyimpanan token akses Google Sheets secara ketat di memori sesi tanpa menyimpannya ke localStorage.',
+    ],
+  },
+  {
+    id: 'v1.7.0',
+    version: 'v1.7.0',
+    date: '2026-10-30',
+    title: 'Pilihan 4 Tema Warna & 3 Tata Letak Workspace',
+    category: 'fitur',
+    summary:
+      'Menambahkan modal pengaturan tampilan untuk memilih tema warna serta gaya tata letak yang sesuai dengan preferensi perangkat.',
+    items: [
+      'Empat tema warna: Zamrud Terang, Samudra Biru, Krem Hangat, dan Malam Gelap (dark mode penuh).',
+      'Tiga tata letak: Sidebar Klasik, Atas Terpadu, dan Ringkas & Padat untuk pemindaian data cepat.',
+    ],
+  },
+  {
+    id: 'v1.6.0',
+    version: 'v1.6.0',
+    date: '2026-10-14',
+    title: 'Integrasi Laporan Google Sheets Empat Tab',
+    category: 'fitur',
+    summary:
+      'Menghubungkan aplikasi langsung ke Google Sheets API untuk membuat, menautkan, dan menyinkronkan laporan keuangan keluarga.',
+    items: [
+      'Pembuatan file Google Sheets otomatis dengan 4 tab terstruktur: Ringkasan, Buku Kas, Sumber Dana, dan Anggaran.',
+      'Dukungan menautkan spreadsheet yang sudah ada melalui URL atau ID dan pratinjau langsung isi sheet di dalam aplikasi.',
+      'Dialog konfirmasi eksplisit sebelum memperbarui data di Google Sheets.',
+    ],
+  },
+  {
+    id: 'v1.5.2',
+    version: 'v1.5.2',
+    date: '2026-09-29',
+    title: 'Perbaikan Penentuan Bulan Tagihan Lunas & Selisih Zona Waktu',
+    category: 'perbaikan',
+    summary:
+      'Memperbaiki perhitungan hari jatuh tempo tagihan pada akhir bulan serta konsistensi format tanggal lokal YYYY-MM-DD.',
+    items: [
+      'Menyelaraskan kalkulasi tanggal jatuh tempo untuk bulan berjumlah 28, 29, atau 30 hari.',
+      'Memastikan tombol Bayar Tagihan langsung mengisi formulir transaksi dan menandai status lunas bulan berjalan.',
+    ],
+  },
+  {
+    id: 'v1.5.0',
+    version: 'v1.5.0',
+    date: '2026-09-18',
+    title: 'Pengingat Tagihan Rutin & Pusat Notifikasi Langsung',
+    category: 'fitur',
+    summary:
+      'Menambahkan jadwal pengingat tagihan bulanan seperti KPR, listrik, internet, dan kiriman orang tua beserta notifikasi browser.',
+    items: [
+      'Status otomatis untuk tagihan Terlambat, Jatuh Tempo Hari Ini, Mendatang, dan Lunas Bulan Ini.',
+      'Pusat notifikasi langsung yang memantau tagihan mendesak, anggaran mendekati/melebihi batas, dan saldo negatif.',
+      'Opsi izin notifikasi browser serta tombol muat contoh pengingat rutin.',
+    ],
+  },
+  {
+    id: 'v1.4.0',
+    version: 'v1.4.0',
+    date: '2026-09-02',
+    title: 'Manajemen Anggaran Bulanan per Kategori',
+    category: 'fitur',
+    summary:
+      'Menambahkan menu Anggaran agar keluarga dapat menetapkan batas maksimal pengeluaran bulanan pada tiap kategori.',
+    items: [
+      'Bilah progres realisasi anggaran terhadap batas bulanan dengan indikator Aman, Mendekati Batas, dan Melebihi Batas.',
+      'Integrasi sisa atau selisih anggaran ke halaman Ringkasan dan laporan Google Sheets.',
+    ],
+  },
+  {
+    id: 'v1.3.0',
+    version: 'v1.3.0',
+    date: '2026-08-20',
+    title: 'Grafik Donat Pengeluaran Interaktif',
+    category: 'peningkatan',
+    summary:
+      'Menambahkan visualisasi grafik donat interaktif untuk memetakan porsi pengeluaran rumah tangga berdasarkan kategori.',
+    items: [
+      'Klik potongan grafik atau baris kategori untuk langsung menyaring transaksi terkait di Buku Kas.',
+      'Menampilkan persentase kontribusi masing-masing dari 9 pos pengeluaran keluarga.',
+    ],
+  },
+  {
+    id: 'v1.2.0',
+    version: 'v1.2.0',
+    date: '2026-08-08',
+    title: 'Buku Kas Lengkap, Filter Kategori, & Sumber Dana Terpisah',
+    category: 'fitur',
+    summary:
+      'Menghadirkan manajemen sumber dana (Rekening Bank, Tunai, E-Wallet, Tabungan) dan pencatatan Buku Kas dengan filter pencarian.',
+    items: [
+      'Sembilan pos pengeluaran rumah tangga standar dan lima kategori pemasukan keluarga.',
+      'Pencatatan anggota keluarga (Ayah, Ibu, Bersama) dan perhitungan saldo berjalan tiap sumber dana secara real-time.',
+      'Tombol Muat Contoh Data untuk pengguna baru agar dapat langsung mencoba alur aplikasi.',
+    ],
+  },
+  {
+    id: 'v1.0.0',
+    version: 'v1.0.0',
+    date: '2026-07-25',
+    title: 'Rilis Awal Fondasi Aplikasi Kas Keluarga',
+    category: 'fitur',
+    summary:
+      'Peluncuran pertama aplikasi pencatatan keuangan keluarga berbasis React, TypeScript, Tailwind CSS, dan Firebase Cloud Firestore.',
+    items: [
+      'Halaman masuk aman menggunakan Google Authentication (AuthGate) dan pembuatan profil keluarga otomatis.',
+      'Ringkasan 4 kartu KPI utama: Total Saldo Dana, Pemasukan Bulanan, Pengeluaran Bulanan, dan Arus Kas Bersih.',
+      'Sinkronisasi data transaksi secara real-time menggunakan Firestore snapshot listener.',
+    ],
+  },
+];
+
+const CUSTOM_CHANGELOG_KEY = 'kas_keluarga_custom_changelog_v1';
+
+export function getCustomChangelogEntries(): ChangelogEntry[] {
+  try {
+    const raw = window.localStorage.getItem(CUSTOM_CHANGELOG_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveCustomChangelogEntries(entries: ChangelogEntry[]): void {
+  try {
+    window.localStorage.setItem(CUSTOM_CHANGELOG_KEY, JSON.stringify(entries));
+  } catch {
+    // ignore storage errors
+  }
+}

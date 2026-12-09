@@ -1,0 +1,308 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'familyName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'familyName',
+          'linkedSpreadsheetId', 'linkedSpreadsheetTitle',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && isValidString(data.displayName, 1, 100)
+        && isValidString(data.email, 3, 150)
+        && isValidString(data.familyName, 1, 100)
+        && (!('linkedSpreadsheetId' in data) || (data.linkedSpreadsheetId is string && data.linkedSpreadsheetId.size() <= 128 && (data.linkedSpreadsheetId == '' || isValidId(data.linkedSpreadsheetId))))
+        && (!('linkedSpreadsheetTitle' in data) || (data.linkedSpreadsheetTitle is string && data.linkedSpreadsheetTitle.size() <= 120))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFundingSource(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'accountType', 'initialBalance', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'accountType', 'initialBalance', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidString(data.name, 1, 60)
+        && data.accountType in ['bank', 'cash', 'ewallet', 'savings']
+        && data.initialBalance is number
+        && data.initialBalance >= 0
+        && data.initialBalance <= 100000000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll([
+          'ownerId', 'type', 'category', 'amount', 'fundingSourceId',
+          'fundingSourceName', 'description', 'transactionDate', 'memberName',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'type', 'category', 'amount', 'fundingSourceId',
+          'fundingSourceName', 'description', 'transactionDate', 'memberName',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.type in ['income', 'expense']
+        && isValidString(data.category, 1, 60)
+        && data.amount is number
+        && data.amount > 0
+        && data.amount <= 100000000000
+        && data.fundingSourceId is string
+        && data.fundingSourceId.size() <= 128
+        && (data.fundingSourceId == '' || isValidId(data.fundingSourceId))
+        && isValidString(data.fundingSourceName, 1, 60)
+        && isValidString(data.description, 1, 160)
+        && isValidString(data.transactionDate, 10, 10)
+        && data.transactionDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && isValidString(data.memberName, 1, 60)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCategoryBudget(data) {
+      return data.keys().hasAll(['ownerId', 'category', 'monthlyLimit', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'category', 'monthlyLimit', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidString(data.category, 1, 60)
+        && data.monthlyLimit is number
+        && data.monthlyLimit >= 0
+        && data.monthlyLimit <= 100000000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBillReminder(data) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'category', 'amount', 'dueDay', 'remindDaysBefore',
+          'fundingSourceId', 'fundingSourceName', 'isActive', 'lastPaidMonth',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'category', 'amount', 'dueDay', 'remindDaysBefore',
+          'fundingSourceId', 'fundingSourceName', 'isActive', 'lastPaidMonth',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidString(data.title, 1, 80)
+        && isValidString(data.category, 1, 60)
+        && data.amount is number
+        && data.amount > 0
+        && data.amount <= 100000000000
+        && data.dueDay is int
+        && data.dueDay >= 1
+        && data.dueDay <= 31
+        && data.remindDaysBefore is int
+        && data.remindDaysBefore >= 0
+        && data.remindDaysBefore <= 14
+        && data.fundingSourceId is string
+        && data.fundingSourceId.size() <= 128
+        && (data.fundingSourceId == '' || isValidId(data.fundingSourceId))
+        && isValidString(data.fundingSourceName, 1, 60)
+        && data.isActive is bool
+        && data.lastPaidMonth is string
+        && data.lastPaidMonth.size() <= 7
+        && (data.lastPaidMonth == '' || data.lastPaidMonth.matches('^\\d{4}-\\d{2}$'))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'familyName',
+          'linkedSpreadsheetId',
+          'linkedSpreadsheetTitle',
+          'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /fundingSources/{sourceId} {
+      allow get: if isSignedIn()
+        && isValidId(sourceId)
+        && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn()
+        && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(sourceId)
+        && isValidFundingSource(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(sourceId)
+        && existing().ownerId == request.auth.uid
+        && isValidFundingSource(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'accountType', 'initialBalance', 'updatedAt']);
+      allow delete: if isVerifiedUser()
+        && isValidId(sourceId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    match /transactions/{transactionId} {
+      allow get: if isSignedIn()
+        && isValidId(transactionId)
+        && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn()
+        && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(transactionId)
+        && isValidTransaction(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          incoming().fundingSourceId == ''
+          || (
+            exists(/databases/$(database)/documents/fundingSources/$(incoming().fundingSourceId))
+            && get(/databases/$(database)/documents/fundingSources/$(incoming().fundingSourceId)).data.ownerId == request.auth.uid
+          )
+        );
+      allow update: if isVerifiedUser()
+        && isValidId(transactionId)
+        && existing().ownerId == request.auth.uid
+        && isValidTransaction(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'type', 'category', 'amount', 'fundingSourceId',
+          'fundingSourceName', 'description', 'transactionDate', 'memberName', 'updatedAt'
+        ])
+        && (
+          incoming().fundingSourceId == ''
+          || (
+            exists(/databases/$(database)/documents/fundingSources/$(incoming().fundingSourceId))
+            && get(/databases/$(database)/documents/fundingSources/$(incoming().fundingSourceId)).data.ownerId == request.auth.uid
+          )
+        );
+      allow delete: if isVerifiedUser()
+        && isValidId(transactionId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    match /categoryBudgets/{budgetId} {
+      allow get: if isSignedIn()
+        && isValidId(budgetId)
+        && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn()
+        && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(budgetId)
+        && isValidCategoryBudget(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(budgetId)
+        && existing().ownerId == request.auth.uid
+        && isValidCategoryBudget(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['category', 'monthlyLimit', 'updatedAt']);
+      allow delete: if isVerifiedUser()
+        && isValidId(budgetId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    match /billReminders/{reminderId} {
+      allow get: if isSignedIn()
+        && isValidId(reminderId)
+        && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn()
+        && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(reminderId)
+        && isValidBillReminder(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          incoming().fundingSourceId == ''
+          || (
+            exists(/databases/$(database)/documents/fundingSources/$(incoming().fundingSourceId))
+            && get(/databases/$(database)/documents/fundingSources/$(incoming().fundingSourceId)).data.ownerId == request.auth.uid
+          )
+        );
+      allow update: if isVerifiedUser()
+        && isValidId(reminderId)
+        && existing().ownerId == request.auth.uid
+        && isValidBillReminder(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'category', 'amount', 'dueDay', 'remindDaysBefore',
+          'fundingSourceId', 'fundingSourceName', 'isActive', 'lastPaidMonth', 'updatedAt'
+        ])
+        && (
+          incoming().fundingSourceId == ''
+          || (
+            exists(/databases/$(database)/documents/fundingSources/$(incoming().fundingSourceId))
+            && get(/databases/$(database)/documents/fundingSources/$(incoming().fundingSourceId)).data.ownerId == request.auth.uid
+          )
+        );
+      allow delete: if isVerifiedUser()
+        && isValidId(reminderId)
+        && existing().ownerId == request.auth.uid;
+    }
+  }
+}

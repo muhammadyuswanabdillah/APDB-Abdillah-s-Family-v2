@@ -1,0 +1,320 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil pengguna dan pengaturan nama keluarga.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID pemilik akun",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Nama tampilan pengguna",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Alamat email terverifikasi (PII)",
+          "minLength": 3,
+          "maxLength": 150
+        },
+        "familyName": {
+          "type": "string",
+          "description": "Nama keluarga atau rumah tangga",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "linkedSpreadsheetId": {
+          "type": "string",
+          "description": "ID Google Sheet terhubung untuk laporan keuangan",
+          "maxLength": 128
+        },
+        "linkedSpreadsheetTitle": {
+          "type": "string",
+          "description": "Judul file Google Sheet terhubung",
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembuatan profil (serverTimestamp)"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembaruan terakhir (serverTimestamp)"
+        }
+      },
+      "required": ["uid", "displayName", "email", "familyName", "createdAt", "updatedAt"]
+    },
+    "FundingSource": {
+      "title": "FundingSource",
+      "description": "Rekening atau sumber dana keluarga (bank, tunai, e-wallet, tabungan).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID pemilik sumber dana",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Nama sumber dana atau rekening",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "accountType": {
+          "type": "string",
+          "description": "Jenis sumber dana",
+          "enum": ["bank", "cash", "ewallet", "savings"]
+        },
+        "initialBalance": {
+          "type": "number",
+          "description": "Saldo awal dalam Rupiah"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu dibuat (serverTimestamp)"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu diperbarui (serverTimestamp)"
+        }
+      },
+      "required": ["ownerId", "name", "accountType", "initialBalance", "createdAt", "updatedAt"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Catatan pemasukan atau pengeluaran keluarga.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID pemilik transaksi",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "description": "Jenis transaksi (pemasukan atau pengeluaran)",
+          "enum": ["income", "expense"]
+        },
+        "category": {
+          "type": "string",
+          "description": "Kategori pemasukan atau pengeluaran",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "amount": {
+          "type": "number",
+          "description": "Nominal transaksi dalam Rupiah"
+        },
+        "fundingSourceId": {
+          "type": "string",
+          "description": "ID dokumen sumber dana terkait (atau string kosong jika umum)",
+          "maxLength": 128
+        },
+        "fundingSourceName": {
+          "type": "string",
+          "description": "Nama sumber dana saat transaksi dicatat",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "description": {
+          "type": "string",
+          "description": "Keterangan singkat transaksi",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "transactionDate": {
+          "type": "string",
+          "description": "Tanggal transaksi format YYYY-MM-DD",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "memberName": {
+          "type": "string",
+          "description": "Anggota keluarga yang mencatat atau terkait",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu dibuat (serverTimestamp)"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu diperbarui (serverTimestamp)"
+        }
+      },
+      "required": [
+        "ownerId",
+        "type",
+        "category",
+        "amount",
+        "fundingSourceId",
+        "fundingSourceName",
+        "description",
+        "transactionDate",
+        "memberName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CategoryBudget": {
+      "title": "CategoryBudget",
+      "description": "Anggaran bulanan per kategori pengeluaran keluarga.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID pemilik anggaran",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "category": {
+          "type": "string",
+          "description": "Nama kategori pengeluaran",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "monthlyLimit": {
+          "type": "number",
+          "description": "Batas anggaran bulanan dalam Rupiah"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu dibuat (serverTimestamp)"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu diperbarui (serverTimestamp)"
+        }
+      },
+      "required": ["ownerId", "category", "monthlyLimit", "createdAt", "updatedAt"]
+    },
+    "BillReminder": {
+      "title": "BillReminder",
+      "description": "Jadwal pengingat tagihan dan pengeluaran rutin bulanan keluarga.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID pemilik pengingat",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Nama tagihan atau pengingat rutin",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "category": {
+          "type": "string",
+          "description": "Kategori pengeluaran terkait",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "amount": {
+          "type": "number",
+          "description": "Perkiraan nominal dalam Rupiah"
+        },
+        "dueDay": {
+          "type": "integer",
+          "description": "Tanggal jatuh tempo setiap bulan (1-31)"
+        },
+        "remindDaysBefore": {
+          "type": "integer",
+          "description": "Jumlah hari pengingat sebelum jatuh tempo (0-14)"
+        },
+        "fundingSourceId": {
+          "type": "string",
+          "description": "ID sumber dana default (atau string kosong)",
+          "maxLength": 128
+        },
+        "fundingSourceName": {
+          "type": "string",
+          "description": "Nama sumber dana default",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Status aktif pengingat"
+        },
+        "lastPaidMonth": {
+          "type": "string",
+          "description": "Bulan terakhir ditandai lunas format YYYY-MM atau string kosong",
+          "maxLength": 7,
+          "pattern": "^(\\d{4}-\\d{2})?$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu dibuat (serverTimestamp)"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu diperbarui (serverTimestamp)"
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "category",
+        "amount",
+        "dueDay",
+        "remindDaysBefore",
+        "fundingSourceId",
+        "fundingSourceName",
+        "isActive",
+        "lastPaidMonth",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Profil privat pengguna dan pengaturan nama keluarga."
+    },
+    "/fundingSources/{sourceId}": {
+      "schema": { "$ref": "#/entities/FundingSource" },
+      "description": "Daftar sumber dana / rekening milik keluarga."
+    },
+    "/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "Catatan pemasukan dan pengeluaran keluarga."
+    },
+    "/categoryBudgets/{budgetId}": {
+      "schema": { "$ref": "#/entities/CategoryBudget" },
+      "description": "Target anggaran bulanan per kategori pengeluaran."
+    },
+    "/billReminders/{reminderId}": {
+      "schema": { "$ref": "#/entities/BillReminder" },
+      "description": "Jadwal pengingat tagihan dan pengeluaran rutin bulanan keluarga."
+    }
+  }
+}

@@ -1,0 +1,167 @@
+import { Timestamp } from 'firebase/firestore';
+
+export type TransactionType = 'income' | 'expense';
+export type AccountType = 'bank' | 'cash' | 'ewallet' | 'savings';
+
+export interface UserProfile {
+  uid: string;
+  displayName: string;
+  email: string;
+  familyName: string;
+  linkedSpreadsheetId?: string;
+  linkedSpreadsheetTitle?: string;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface FundingSource {
+  id: string;
+  ownerId: string;
+  name: string;
+  accountType: AccountType;
+  initialBalance: number;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface TransactionItem {
+  id: string;
+  ownerId: string;
+  type: TransactionType;
+  category: string;
+  amount: number;
+  fundingSourceId: string;
+  fundingSourceName: string;
+  description: string;
+  transactionDate: string; // YYYY-MM-DD
+  memberName: string;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface CategoryBudget {
+  id: string;
+  ownerId: string;
+  category: string;
+  monthlyLimit: number;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export type ActiveTab =
+  | 'overview'
+  | 'ledger'
+  | 'sources'
+  | 'reminders'
+  | 'budgets'
+  | 'sheets'
+  | 'media'
+  | 'guide'
+  | 'changelog';
+
+export type ThemeId = 'emerald' | 'ocean' | 'sand' | 'midnight';
+export type LayoutMode = 'sidebar' | 'topnav' | 'compact';
+
+export interface AppBrandingConfig {
+  appName: string;
+  appSubtitle: string;
+}
+
+export interface BannerSlide {
+  id: string;
+  kicker: string;
+  title: string;
+  subtitle: string;
+  ctaLabel: string;
+  ctaTab: ActiveTab;
+  imageUrl: string;
+  gradientClass: string;
+}
+
+export interface BannerSettings {
+  enabled: boolean;
+  autoPlay: boolean;
+  intervalSeconds: number;
+  slides: BannerSlide[];
+}
+
+export type MediaTabKind = 'music' | 'radio' | 'youtube';
+
+export interface MusicTrack {
+  id: string;
+  title: string;
+  artist: string;
+  durationLabel: string;
+  mode: 'ambient' | 'audio';
+  presetId?: 'acoustic' | 'rain' | 'piano' | 'night';
+  audioUrl?: string;
+  isCustom?: boolean;
+}
+
+export interface RadioStation {
+  id: string;
+  name: string;
+  genre: string;
+  country: string;
+  streamUrl: string;
+  description: string;
+  isCustom?: boolean;
+}
+
+export interface YouTubeItem {
+  id: string;
+  title: string;
+  channel: string;
+  urlOrId: string;
+  videoId: string;
+  category: string;
+  isCustom?: boolean;
+}
+
+export type ChangelogCategory = 'fitur' | 'peningkatan' | 'keamanan' | 'perbaikan';
+
+export interface ChangelogEntry {
+  id: string;
+  version: string;
+  date: string; // YYYY-MM-DD
+  title: string;
+  category: ChangelogCategory;
+  summary: string;
+  items: string[];
+  isCustom?: boolean;
+}
+
+export interface BillReminder {
+  id: string;
+  ownerId: string;
+  title: string;
+  category: string;
+  amount: number;
+  dueDay: number; // 1-31
+  remindDaysBefore: number; // 0-14
+  fundingSourceId: string;
+  fundingSourceName: string;
+  isActive: boolean;
+  lastPaidMonth: string; // '' or YYYY-MM
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export type NotificationSeverity = 'urgent' | 'warning' | 'info';
+export type NotificationKind =
+  | 'reminder_overdue'
+  | 'reminder_due'
+  | 'budget_over'
+  | 'budget_warn'
+  | 'negative_balance';
+
+export interface AppNotification {
+  id: string;
+  severity: NotificationSeverity;
+  kind: NotificationKind;
+  title: string;
+  message: string;
+  amount?: number;
+  category?: string;
+  reminderId?: string;
+}
