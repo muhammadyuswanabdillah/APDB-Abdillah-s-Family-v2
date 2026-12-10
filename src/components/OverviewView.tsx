@@ -7,6 +7,7 @@ import {
   formatMonthLabel,
   formatRupiah,
   formatShortDate,
+  getCurrentMonthKey,
 } from '../lib/constants';
 import { evaluateReminderForToday } from '../lib/notifications';
 import { computeFundingSourceStats } from '../lib/transfersStorage';
@@ -157,6 +158,27 @@ export function OverviewView({
   const upcomingAlertCount = evaluatedAlerts.length - urgentAlertCount;
 
   const isBrandNew = transactions.length === 0 && fundingSources.length === 0;
+
+  const currentMonthKey = getCurrentMonthKey();
+  const isViewingCurrentMonth = monthKey === currentMonthKey;
+  const [mYear, mNum] = monthKey.split('-').map(Number);
+  const daysInSelectedMonth =
+    Number.isFinite(mYear) && Number.isFinite(mNum) ? new Date(mYear, mNum, 0).getDate() : 30;
+  const todayDay = new Date().getDate();
+  const daysRemaining = isViewingCurrentMonth
+    ? Math.max(1, daysInSelectedMonth - todayDay + 1)
+    : daysInSelectedMonth;
+  const daysElapsed = isViewingCurrentMonth ? Math.max(1, todayDay) : daysInSelectedMonth;
+
+  const unpaidRemindersTotal = isViewingCurrentMonth
+    ? reminders
+        .filter((r) => r.isActive && r.lastPaidMonth !== currentMonthKey)
+        .reduce((sum, r) => sum + r.amount, 0)
+    : 0;
+  const projectedMonthEndNet = monthNetCashflow - unpaidRemindersTotal;
+  const dailySafeSpend =
+    projectedMonthEndNet > 0 ? Math.floor(projectedMonthEndNet / daysRemaining) : 0;
+  const avgDailyExpense = Math.round(monthExpenseTotal / daysElapsed);
 
   const recentTransactionsBlock = (
     <motion.section
@@ -661,6 +683,81 @@ export function OverviewView({
           </p>
         </motion.div>
       </section>
+
+      {/* Daily Safe-to-Spend & End-of-Month Cashflow Forecast */}
+      {!isBrandNew && (
+        <section
+          className={`bg-surface border border-line rounded-xl ${
+            isCompact ? 'p-4' : 'p-4 sm:p-5'
+          } grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6`}
+        >
+          <div className="space-y-1">
+            <p className="text-xs font-medium text-ink-subtle">
+              {isViewingCurrentMonth
+                ? `Batas Belanja Harian Aman (${daysRemaining} hari lagi)`
+                : 'Rata-rata Pengeluaran Harian'}
+            </p>
+            <p
+              className={`text-base sm:text-lg font-bold font-mono tabular-nums ${
+                isViewingCurrentMonth
+                  ? dailySafeSpend > 0
+                    ? 'text-brand-ink'
+                    : 'text-red-600 dark:text-red-400'
+                  : 'text-ink'
+              }`}
+            >
+              {formatRupiah(isViewingCurrentMonth ? dailySafeSpend : avgDailyExpense)}
+              <span className="text-xs font-normal text-ink-subtle"> / hari</span>
+            </p>
+            <p className="text-xs text-ink-subtle tabular-nums">
+              Rata-rata keluar bulan ini: {formatRupiah(avgDailyExpense)}/hari
+            </p>
+          </div>
+
+          <div className="space-y-1 md:border-l md:border-line-subtle md:pl-6">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-medium text-ink-subtle">
+                Tagihan Rutin Tersisa Bulan Ini
+              </p>
+              <button
+                type="button"
+                onClick={() => onNavigateTab('reminders')}
+                className="text-xs font-medium text-brand-ink hover:underline whitespace-nowrap"
+              >
+                Cek Tagihan
+              </button>
+            </div>
+            <p className="text-base sm:text-lg font-bold font-mono tabular-nums text-amber-600 dark:text-amber-400">
+              {formatRupiah(unpaidRemindersTotal)}
+            </p>
+            <p className="text-xs text-ink-subtle">
+              {isViewingCurrentMonth
+                ? 'Akumulasi jadwal aktif yang belum lunas'
+                : 'Khusus periode bulan berjalan'}
+            </p>
+          </div>
+
+          <div className="space-y-1 md:border-l md:border-line-subtle md:pl-6">
+            <p className="text-xs font-medium text-ink-subtle">
+              Proyeksi Sisa Kas Akhir Bulan
+            </p>
+            <p
+              className={`text-base sm:text-lg font-bold font-mono tabular-nums ${
+                projectedMonthEndNet >= 0
+                  ? 'text-emerald-700 dark:text-emerald-400'
+                  : 'text-red-600 dark:text-red-400'
+              }`}
+            >
+              {formatRupiah(projectedMonthEndNet)}
+            </p>
+            <p className="text-xs text-ink-subtle">
+              {projectedMonthEndNet >= 0
+                ? 'Arus kas bersih setelah sisa tagihan'
+                : 'Pengeluaran + tagihan melebihi pemasukan'}
+            </p>
+          </div>
+        </section>
+      )}
 
       {/* Onboarding Empty State */}
       {isBrandNew && (

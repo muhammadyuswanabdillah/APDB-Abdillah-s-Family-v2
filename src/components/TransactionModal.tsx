@@ -1,14 +1,21 @@
 import { ChangeEvent, FormEvent, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Loader2, ScanLine, Sparkles, Wand2, X } from 'lucide-react';
+import { BookmarkPlus, Loader2, ScanLine, Sparkles, Wand2, X } from 'lucide-react';
 import { auth } from '../lib/firebase';
 import {
   EXPENSE_CATEGORIES,
   FAMILY_MEMBERS,
+  formatRupiah,
   getTodayDateString,
   INCOME_CATEGORIES,
   SCHEMA_LIMITS,
 } from '../lib/constants';
+import {
+  BUILTIN_QUICK_TEMPLATES,
+  getSavedCustomTemplates,
+  QuickTransactionTemplate,
+  saveCustomTemplates,
+} from '../lib/templatesStorage';
 import { FundingSource, TransactionItem, TransactionType } from '../types/finance';
 import { TransactionInput } from '../lib/firestoreService';
 
@@ -19,6 +26,7 @@ export interface TransactionPrefill {
   fundingSourceId: string;
   description: string;
   memberName?: string;
+  transactionDate?: string;
 }
 
 interface TransactionModalProps {
@@ -81,6 +89,9 @@ export function TransactionModal({
   const [parsingText, setParsingText] = useState(false);
   const [scanNotice, setScanNotice] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [customTemplates, setCustomTemplates] = useState<QuickTransactionTemplate[]>([]);
+
+  const templateUid = auth.currentUser?.uid || 'guest';
 
   const effectiveMemberOptions = useMemo(() => {
     const base =
@@ -90,6 +101,11 @@ export function TransactionModal({
     }
     return base;
   }, [memberOptions, memberName]);
+
+  const allTemplates = useMemo(
+    () => [...customTemplates, ...BUILTIN_QUICK_TEMPLATES],
+    [customTemplates],
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -109,7 +125,12 @@ export function TransactionModal({
       const stillExists = fundingSources.some((s) => s.id === prefillTransaction.fundingSourceId);
       setFundingSourceId(stillExists ? prefillTransaction.fundingSourceId : fundingSources[0]?.id || '');
       setDescription(prefillTransaction.description);
-      setTransactionDate(getTodayDateString());
+      setTransactionDate(
+        prefillTransaction.transactionDate &&
+          SCHEMA_LIMITS.DATE_PATTERN.test(prefillTransaction.transactionDate)
+          ? prefillTransaction.transactionDate
+          : getTodayDateString(),
+      );
       setMemberName(prefillTransaction.memberName || 'Bersama');
     } else {
       const nextType = defaultType;
@@ -121,10 +142,52 @@ export function TransactionModal({
       setTransactionDate(getTodayDateString());
       setMemberName('Bersama');
     }
+    setCustomTemplates(getSavedCustomTemplates(templateUid));
     setQuickText('');
     setScanNotice(null);
     setErrorMsg(null);
-  }, [open, editingTransaction, prefillTransaction, defaultType, fundingSources]);
+  }, [open, editingTransaction, prefillTransaction, defaultType, fundingSources, templateUid]);
+
+  function handleApplyTemplate(tpl: QuickTransactionTemplate) {
+    setType(tpl.type);
+    setCategory(tpl.category);
+    setAmountInput(String(tpl.amount));
+    setDescription(tpl.description);
+    if (effectiveMemberOptions.includes(tpl.memberName)) {
+      setMemberName(tpl.memberName);
+    }
+    setScanNotice(`Template "${tpl.label}" diterapkan.`);
+    setErrorMsg(null);
+  }
+
+  function handleSaveCurrentAsTemplate() {
+    const numericAmount = Number(amountInput.replace(/[^\d]/g, '') || '0');
+    if (Number.isNaN(numericAmount) || numericAmount <= 0) {
+      setErrorMsg('Isi nominal terlebih dahulu sebelum menyimpan sebagai template.');
+      return;
+    }
+    const cleanDesc = (description.trim() || category).slice(0, 40);
+    const nextItem: QuickTransactionTemplate = {
+      id: `tpl-custom-${Date.now()}`,
+      label: `${cleanDesc} (${formatRupiah(numericAmount).replace('Rp ', '')})`,
+      type,
+      category,
+      amount: Math.round(numericAmount),
+      description: description.trim() || category,
+      memberName: memberName || 'Bersama',
+    };
+    const next = [nextItem, ...customTemplates].slice(0, 12);
+    setCustomTemplates(next);
+    saveCustomTemplates(templateUid, next);
+    setScanNotice(`Tersimpan sebagai template "${cleanDesc}".`);
+    setErrorMsg(null);
+  }
+
+  function handleDeleteCustomTemplate(id: string) {
+    const next = customTemplates.filter((t) => t.id !== id);
+    setCustomTemplates(next);
+    saveCustomTemplates(templateUid, next);
+  }
 
   const categories = type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
 
@@ -435,6 +498,38 @@ export function TransactionModal({
                       <span>{parsingText ? 'Mengisi...' : 'Isi Form'}</span>
                     </button>
                   </div>
+                  <div className="space-y-1.5 pt-1 border-t border-brand/15">
+                    <p className="text-[11px] font-medium text-ink-muted">
+                      Template Cepat 1-Klik:
+                    </p>
+                    <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+                      {allTemplates.map((tpl) => (
+                        <div
+                          key={tpl.id}
+                          className="inline-flex items-center bg-surface border border-line rounded-lg shrink-0 overflow-hidden"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => handleApplyTemplate(tpl)}
+                            className="px-2.5 py-1.5 text-[11px] font-medium text-ink hover:bg-surface-hover transition-colors whitespace-nowrap"
+                          >
+                            {tpl.label}
+                          </button>
+                          {!tpl.isBuiltin && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteCustomTemplate(tpl.id)}
+                              className="px-1.5 py-1.5 text-ink-subtle hover:text-red-600 dark:hover:text-red-400 border-l border-line-subtle"
+                              aria-label={`Hapus template ${tpl.label}`}
+                              title="Hapus template"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               )}
 
@@ -592,23 +687,37 @@ export function TransactionModal({
                 </p>
               )}
 
-              <div className="pt-2 flex items-center justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  disabled={saving}
-                  className="px-4 py-2.5 min-h-[44px] text-sm font-medium text-ink bg-surface border border-line rounded-lg hover:bg-surface-hover transition-colors"
-                >
-                  Batal
-                </button>
-                <motion.button
-                  type="submit"
-                  whileTap={{ scale: 0.98 }}
-                  disabled={saving}
-                  className="px-4 py-2.5 min-h-[44px] text-sm font-medium text-white bg-brand rounded-lg hover:bg-brand-hover disabled:opacity-60 transition-colors"
-                >
-                  {saving ? 'Menyimpan...' : 'Simpan Transaksi'}
-                </motion.button>
+              <div className="pt-2 flex flex-wrap items-center justify-between gap-2.5">
+                {!editingTransaction ? (
+                  <button
+                    type="button"
+                    onClick={handleSaveCurrentAsTemplate}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[40px] text-xs font-medium text-brand-ink bg-brand-soft hover:opacity-90 rounded-lg transition-opacity"
+                  >
+                    <BookmarkPlus className="w-3.5 h-3.5" />
+                    <span>Simpan jadi Template</span>
+                  </button>
+                ) : (
+                  <span />
+                )}
+                <div className="flex items-center gap-2.5 ml-auto">
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    disabled={saving}
+                    className="px-4 py-2.5 min-h-[44px] text-sm font-medium text-ink bg-surface border border-line rounded-lg hover:bg-surface-hover transition-colors"
+                  >
+                    Batal
+                  </button>
+                  <motion.button
+                    type="submit"
+                    whileTap={{ scale: 0.98 }}
+                    disabled={saving}
+                    className="px-4 py-2.5 min-h-[44px] text-sm font-medium text-white bg-brand rounded-lg hover:bg-brand-hover disabled:opacity-60 transition-colors"
+                  >
+                    {saving ? 'Menyimpan...' : 'Simpan Transaksi'}
+                  </motion.button>
+                </div>
               </div>
             </form>
           </motion.div>

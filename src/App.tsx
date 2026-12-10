@@ -14,10 +14,13 @@ import {
   ChevronLeft,
   ChevronRight,
   Disc3,
+  Eye,
+  EyeOff,
   FileSpreadsheet,
   HandCoins,
   History,
   LayoutDashboard,
+  Lock,
   LogOut,
   Menu,
   Music,
@@ -29,6 +32,7 @@ import {
   Plus,
   Radio,
   Scale,
+  ShieldCheck,
   ShoppingBag,
   Square,
   Target,
@@ -65,7 +69,34 @@ import {
   updateTransaction,
   upsertCategoryBudget,
 } from './lib/firestoreService';
-import { formatMonthLabel, getCurrentMonthKey, shiftMonthKey } from './lib/constants';
+import {
+  formatMonthLabel,
+  getCurrentMonthKey,
+  setPrivacyMaskEnabled,
+  shiftMonthKey,
+} from './lib/constants';
+import {
+  AutoLockMinutes,
+  clearPinCode,
+  clearSessionUnlocked,
+  getAutoLockMinutes,
+  getMaskOnBlur,
+  getSavedPrivacyMasked,
+  hasSavedPin,
+  isSessionUnlocked,
+  markSessionUnlocked,
+  saveAutoLockMinutes,
+  saveMaskOnBlur,
+  savePinCode,
+  savePrivacyMasked,
+  verifyPinCode,
+} from './lib/privacyPin';
+import {
+  appendSecurityEvent,
+  clearSecurityLog,
+  getSecurityLog,
+  SecurityEventLog,
+} from './lib/securityLog';
 import {
   applyThemeToDocument,
   getSavedBannerSettings,
@@ -164,6 +195,7 @@ import { ReminderModal } from './components/ReminderModal';
 import { NotificationsModal } from './components/NotificationsModal';
 import { ConfirmModal } from './components/ConfirmModal';
 import { AppearanceModal, AppearanceSectionTab } from './components/AppearanceModal';
+import { PinLockScreen, PinSettingsModal } from './components/PinLockModal';
 
 interface NavItemConfig {
   id: ActiveTab;
@@ -336,6 +368,13 @@ function FinanceWorkspace() {
   const [collabSettings, setCollabSettings] = useState<FamilyCollabSettings>(() =>
     getSavedCollabSettings('default'),
   );
+  const [privacyMasked, setPrivacyMasked] = useState(false);
+  const [hasPinConfigured, setHasPinConfigured] = useState(false);
+  const [isAppLocked, setIsAppLocked] = useState(false);
+  const [pinSettingsOpen, setPinSettingsOpen] = useState(false);
+  const [autoLockMinutes, setAutoLockMinutes] = useState<AutoLockMinutes>(5);
+  const [maskOnBlur, setMaskOnBlur] = useState(true);
+  const [securityLogs, setSecurityLogs] = useState<SecurityEventLog[]>([]);
 
   useEffect(() => {
     applyThemeToDocument(theme);
@@ -439,6 +478,13 @@ function FinanceWorkspace() {
       setAssets([]);
       setGoldPricePerGram(1_550_000);
       setCollabSettings(getSavedCollabSettings('default'));
+      setPrivacyMasked(false);
+      setPrivacyMaskEnabled(false);
+      setHasPinConfigured(false);
+      setIsAppLocked(false);
+      setAutoLockMinutes(5);
+      setMaskOnBlur(true);
+      setSecurityLogs([]);
       return;
     }
     setGoals(getSavedGoals(uid));
@@ -448,6 +494,16 @@ function FinanceWorkspace() {
     setAssets(getSavedAssets(uid));
     setGoldPricePerGram(getSavedGoldPricePerGram(uid));
     setCollabSettings(getSavedCollabSettings(uid));
+
+    const masked = getSavedPrivacyMasked(uid);
+    setPrivacyMasked(masked);
+    setPrivacyMaskEnabled(masked);
+    const pinExists = hasSavedPin(uid);
+    setHasPinConfigured(pinExists);
+    setIsAppLocked(pinExists && !isSessionUnlocked(uid));
+    setAutoLockMinutes(getAutoLockMinutes(uid));
+    setMaskOnBlur(getMaskOnBlur(uid));
+    setSecurityLogs(getSecurityLog(uid));
   }, [uid]);
 
   useEffect(() => {
@@ -636,6 +692,65 @@ function FinanceWorkspace() {
     }
   }, [uid, browserNotifEnabled, dataLoading, activeNotifications]);
 
+  // Idle Auto-Lock Timer when PIN is active
+  useEffect(() => {
+    if (!uid || !hasPinConfigured || isAppLocked || autoLockMinutes <= 0) return;
+    const timeoutMs = autoLockMinutes * 60_000;
+    let timerId = window.setTimeout(() => {
+      clearSessionUnlocked(uid);
+      setIsAppLocked(true);
+      setSecurityLogs(
+        appendSecurityEvent(uid, {
+          kind: 'auto_locked',
+          title: 'Aplikasi Terkunci Otomatis',
+          detail: `Tidak ada aktivitas selama ${autoLockMinutes} menit.`,
+          severity: 'info',
+        }),
+      );
+    }, timeoutMs);
+
+    const resetTimer = () => {
+      window.clearTimeout(timerId);
+      timerId = window.setTimeout(() => {
+        clearSessionUnlocked(uid);
+        setIsAppLocked(true);
+        setSecurityLogs(
+          appendSecurityEvent(uid, {
+            kind: 'auto_locked',
+            title: 'Aplikasi Terkunci Otomatis',
+            detail: `Tidak ada aktivitas selama ${autoLockMinutes} menit.`,
+            severity: 'info',
+          }),
+        );
+      }, timeoutMs);
+    };
+
+    const events: Array<keyof WindowEventMap> = ['pointerdown', 'keydown', 'touchstart', 'scroll'];
+    for (const ev of events) {
+      window.addEventListener(ev, resetTimer, { passive: true });
+    }
+    return () => {
+      window.clearTimeout(timerId);
+      for (const ev of events) {
+        window.removeEventListener(ev, resetTimer);
+      }
+    };
+  }, [uid, hasPinConfigured, isAppLocked, autoLockMinutes]);
+
+  // Auto-mask sensitive numbers when browser tab is hidden/minimized
+  useEffect(() => {
+    if (!uid || !maskOnBlur) return;
+    const handleVisibility = () => {
+      if (document.hidden && !privacyMasked) {
+        setPrivacyMasked(true);
+        setPrivacyMaskEnabled(true);
+        savePrivacyMasked(uid, true);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, [uid, maskOnBlur, privacyMasked]);
+
   if (!authReady) {
     return (
       <div className="min-h-screen bg-canvas flex items-center justify-center p-6">
@@ -646,6 +761,59 @@ function FinanceWorkspace() {
 
   if (!user) {
     return <AuthGate />;
+  }
+
+  // Keep global formatter synchronized with current user privacy state
+  setPrivacyMaskEnabled(privacyMasked);
+
+  if (uid && hasPinConfigured && isAppLocked) {
+    return (
+      <PinLockScreen
+        appName={branding.appName}
+        userEmail={user.email || ''}
+        uid={uid}
+        onVerify={async (pin) => {
+          const result = await verifyPinCode(uid, pin);
+          if (result.ok) {
+            markSessionUnlocked(uid);
+            setIsAppLocked(false);
+            setSecurityLogs(
+              appendSecurityEvent(uid, {
+                kind: 'pin_unlock_ok',
+                title: 'Kunci PIN Dibuka',
+                detail: 'Verifikasi PIN berhasil pada perangkat ini.',
+                severity: 'info',
+              }),
+            );
+          } else if (result.lockedSeconds > 0) {
+            setSecurityLogs(
+              appendSecurityEvent(uid, {
+                kind: 'pin_lockout',
+                title: 'Jeda Anti-Tebak PIN Aktif',
+                detail: `Percobaan salah ${result.failedCount}x. Akses dijeda ${result.lockedSeconds} detik.`,
+                severity: 'warning',
+              }),
+            );
+          } else {
+            setSecurityLogs(
+              appendSecurityEvent(uid, {
+                kind: 'pin_unlock_failed',
+                title: 'Percobaan PIN Gagal',
+                detail: `PIN tidak cocok (sisa ${result.attemptsLeft} percobaan sebelum jeda).`,
+                severity: 'warning',
+              }),
+            );
+          }
+          return result;
+        }}
+        onResetAndSignOut={async () => {
+          clearPinCode(uid);
+          setHasPinConfigured(false);
+          setIsAppLocked(false);
+          await signOutFamilyAccount();
+        }}
+      />
+    );
   }
 
   function ensureAmbientEngine(): AmbientSoundEngine {
@@ -862,13 +1030,134 @@ function FinanceWorkspace() {
     setDesktopMoreOpen(false);
   }
 
-  function openNewTransaction(type: TransactionType = 'expense') {
+  function openNewTransaction(type: TransactionType = 'expense', presetDate?: string) {
     setEditingTx(null);
-    setTxPrefill(null);
+    setTxPrefill(
+      presetDate
+        ? {
+            type,
+            category: type === 'income' ? 'Gaji Bulanan' : 'Keperluan Rumah Tangga',
+            amount: 0,
+            fundingSourceId: fundingSources[0]?.id || '',
+            description: '',
+            transactionDate: presetDate,
+          }
+        : null,
+    );
     setPayingReminderId(null);
     setPurchasingShoppingId(null);
     setTxDefaultType(type);
     setTxModalOpen(true);
+  }
+
+  function handleTogglePrivacyMask() {
+    if (!uid) return;
+    setPrivacyMasked((prev) => {
+      const next = !prev;
+      setPrivacyMaskEnabled(next);
+      savePrivacyMasked(uid, next);
+      setSecurityLogs(
+        appendSecurityEvent(uid, {
+          kind: next ? 'privacy_masked' : 'privacy_unmasked',
+          title: next ? 'Mode Privasi Diaktifkan' : 'Nominal Ditampilkan Kembali',
+          detail: next
+            ? 'Seluruh saldo dan nominal disamarkan di layar.'
+            : 'Nominal Rupiah ditampilkan secara normal.',
+          severity: 'info',
+        }),
+      );
+      return next;
+    });
+  }
+
+  async function handleSavePin(newPin: string, currentPin?: string): Promise<string | null> {
+    if (!uid) return 'Sesi pengguna tidak ditemukan.';
+    const wasConfigured = hasPinConfigured;
+    if (wasConfigured) {
+      const check = currentPin ? await verifyPinCode(uid, currentPin) : null;
+      if (!check || !check.ok) {
+        return check && check.lockedSeconds > 0
+          ? `Terlalu banyak percobaan salah. Tunggu ${check.lockedSeconds} detik.`
+          : 'PIN saat ini tidak sesuai.';
+      }
+    }
+    await savePinCode(uid, newPin);
+    setHasPinConfigured(true);
+    setIsAppLocked(false);
+    setSecurityLogs(
+      appendSecurityEvent(uid, {
+        kind: wasConfigured ? 'pin_changed' : 'pin_enabled',
+        title: wasConfigured ? 'PIN Keamanan Diperbarui' : 'Kunci PIN Diaktifkan',
+        detail: 'Dilindungi hash PBKDF2 acak dan jeda anti-tebak.',
+        severity: 'info',
+      }),
+    );
+    return null;
+  }
+
+  async function handleDisablePin(currentPin: string): Promise<string | null> {
+    if (!uid) return 'Sesi pengguna tidak ditemukan.';
+    const check = await verifyPinCode(uid, currentPin);
+    if (!check.ok) {
+      return check.lockedSeconds > 0
+        ? `Terlalu banyak percobaan salah. Tunggu ${check.lockedSeconds} detik.`
+        : 'PIN saat ini tidak sesuai.';
+    }
+    clearPinCode(uid);
+    setHasPinConfigured(false);
+    setIsAppLocked(false);
+    setSecurityLogs(
+      appendSecurityEvent(uid, {
+        kind: 'pin_disabled',
+        title: 'Kunci PIN Dinonaktifkan',
+        detail: 'Proteksi PIN dihapus dari perangkat ini.',
+        severity: 'warning',
+      }),
+    );
+    return null;
+  }
+
+  function handleLockAppNow() {
+    if (!uid || !hasPinConfigured) return;
+    clearSessionUnlocked(uid);
+    setIsAppLocked(true);
+    setSecurityLogs(
+      appendSecurityEvent(uid, {
+        kind: 'manual_locked',
+        title: 'Aplikasi Dikunci Manual',
+        detail: 'Sesi dibuka kembali dengan verifikasi PIN.',
+        severity: 'info',
+      }),
+    );
+  }
+
+  function handleChangeAutoLock(minutes: AutoLockMinutes) {
+    if (!uid) return;
+    setAutoLockMinutes(minutes);
+    saveAutoLockMinutes(uid, minutes);
+    setSecurityLogs(
+      appendSecurityEvent(uid, {
+        kind: 'autolock_updated',
+        title: 'Pengaturan Idle Auto-Lock Diubah',
+        detail:
+          minutes === 0
+            ? 'Kunci otomatis saat idle dimatikan.'
+            : `Kunci otomatis diatur ke ${minutes} menit.`,
+        severity: 'info',
+      }),
+    );
+  }
+
+  function handleToggleMaskOnBlur(enabled: boolean) {
+    if (!uid) return;
+    setMaskOnBlur(enabled);
+    saveMaskOnBlur(uid, enabled);
+  }
+
+  function handleClearSecurityLogs() {
+    if (!uid) return;
+    clearSecurityLog(uid);
+    setSecurityLogs([]);
   }
 
   function openEditTransaction(tx: TransactionItem) {
@@ -1533,6 +1822,14 @@ function FinanceWorkspace() {
             </div>
             <button
               type="button"
+              onClick={() => setPinSettingsOpen(true)}
+              className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-ink-muted hover:text-ink hover:bg-surface-hover rounded-lg transition-colors whitespace-nowrap"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-brand" />
+              <span>Pusat Keamanan</span>
+            </button>
+            <button
+              type="button"
               onClick={() => openAppearance('appearance')}
               className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-ink-muted hover:text-ink hover:bg-surface-hover rounded-lg transition-colors whitespace-nowrap"
             >
@@ -1612,6 +1909,34 @@ function FinanceWorkspace() {
                   <ChevronRight className="w-4 h-4" />
                 </button>
               </div>
+
+              <button
+                type="button"
+                onClick={handleTogglePrivacyMask}
+                className={`inline-flex items-center justify-center min-h-[40px] min-w-[40px] border rounded-lg transition-colors shrink-0 ${
+                  privacyMasked
+                    ? 'bg-brand-soft text-brand-ink border-brand/30'
+                    : 'text-ink-muted bg-surface border-line hover:text-ink hover:bg-surface-hover'
+                }`}
+                aria-label={privacyMasked ? 'Tampilkan nominal saldo' : 'Samarkan nominal saldo'}
+                title={privacyMasked ? 'Tampilkan Nominal (Privasi Aktif)' : 'Samarkan Nominal (Mode Privasi)'}
+              >
+                {privacyMasked ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setPinSettingsOpen(true)}
+                className={`hidden sm:inline-flex items-center justify-center min-h-[40px] min-w-[40px] border rounded-lg transition-colors shrink-0 ${
+                  hasPinConfigured
+                    ? 'bg-brand-soft text-brand-ink border-brand/30'
+                    : 'text-ink-muted bg-surface border-line hover:text-ink hover:bg-surface-hover'
+                }`}
+                aria-label="Kunci PIN keamanan aplikasi"
+                title={hasPinConfigured ? 'Kunci PIN Aktif · Klik untuk atur/kunci' : 'Atur Kunci PIN Aplikasi'}
+              >
+                {hasPinConfigured ? <ShieldCheck className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
+              </button>
 
               <button
                 type="button"
@@ -1960,13 +2285,17 @@ function FinanceWorkspace() {
                   onSaveGoal={handleSaveGoal}
                   onDeleteGoal={handleDeleteGoal}
                   onRecordContribution={handleRecordGoalContribution}
+                  onCreateDebtFromSim={handleSaveDebt}
                 />
               )}
 
               {activeTab === 'reminders' && (
                 <RemindersView
                   layout={layout}
+                  monthKey={monthKey}
                   reminders={reminders}
+                  transactions={transactions}
+                  debts={debts}
                   browserNotifEnabled={browserNotifEnabled}
                   onToggleBrowserNotif={handleToggleBrowserNotif}
                   seeding={seedingReminders}
@@ -1977,16 +2306,20 @@ function FinanceWorkspace() {
                   onPayReminder={openPayReminder}
                   onTogglePaidThisMonth={handleTogglePaidThisMonth}
                   onToggleActive={handleToggleReminderActive}
+                  onQuickAddOnDate={(dateStr) => openNewTransaction('expense', dateStr)}
                 />
               )}
 
               {activeTab === 'budgets' && (
                 <BudgetsView
+                  uid={uid}
                   layout={layout}
                   monthKey={monthKey}
                   monthTransactions={monthTransactions}
                   budgets={budgets}
+                  defaultSourceId={fundingSources[0]?.id || ''}
                   onSaveBudget={handleSaveBudget}
+                  onRecordEventExpense={handleRecordZakatOrThrToLedger}
                 />
               )}
 
@@ -2012,6 +2345,7 @@ function FinanceWorkspace() {
 
               {activeTab === 'assets' && (
                 <AssetsNetWorthView
+                  uid={uid}
                   assets={assets}
                   goldPricePerGram={goldPricePerGram}
                   fundingSources={fundingSources}
@@ -2292,17 +2626,28 @@ function FinanceWorkspace() {
                 })}
               </div>
 
-              <div className="pt-2 border-t border-line-subtle grid grid-cols-2 gap-2.5">
+              <div className="pt-2 border-t border-line-subtle grid grid-cols-3 gap-2">
                 <button
                   type="button"
                   onClick={() => {
                     setMobileMoreOpen(false);
                     openAppearance('branding');
                   }}
-                  className="flex items-center justify-center gap-2 p-3 min-h-[44px] rounded-xl border border-line text-xs font-medium text-ink"
+                  className="flex items-center justify-center gap-1.5 p-2.5 min-h-[44px] rounded-xl border border-line text-xs font-medium text-ink"
                 >
-                  <Palette className="w-4 h-4 text-brand" />
-                  <span>Header & Banner</span>
+                  <Palette className="w-4 h-4 text-brand shrink-0" />
+                  <span>Tema</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMoreOpen(false);
+                    setPinSettingsOpen(true);
+                  }}
+                  className="flex items-center justify-center gap-1.5 p-2.5 min-h-[44px] rounded-xl border border-line text-xs font-medium text-ink"
+                >
+                  <Lock className="w-4 h-4 text-brand shrink-0" />
+                  <span>Kunci PIN</span>
                 </button>
                 <button
                   type="button"
@@ -2310,10 +2655,10 @@ function FinanceWorkspace() {
                     setMobileMoreOpen(false);
                     setConfirmSignOutOpen(true);
                   }}
-                  className="flex items-center justify-center gap-2 p-3 min-h-[44px] rounded-xl border border-line text-xs font-medium text-red-600 dark:text-red-400"
+                  className="flex items-center justify-center gap-1.5 p-2.5 min-h-[44px] rounded-xl border border-line text-xs font-medium text-red-600 dark:text-red-400"
                 >
-                  <LogOut className="w-4 h-4" />
-                  <span>Keluar Akun</span>
+                  <LogOut className="w-4 h-4 shrink-0" />
+                  <span>Keluar</span>
                 </button>
               </div>
             </motion.div>
@@ -2449,6 +2794,24 @@ function FinanceWorkspace() {
         description={`Anda sedang masuk sebagai ${user.email}. Anda dapat masuk kembali kapan saja untuk mengakses buku kas keluarga.`}
         onConfirm={handleConfirmSignOut}
         onCancel={() => setConfirmSignOutOpen(false)}
+      />
+
+      <PinSettingsModal
+        open={pinSettingsOpen}
+        hasPin={hasPinConfigured}
+        emailVerified={Boolean(user.emailVerified)}
+        privacyMasked={privacyMasked}
+        autoLockMinutes={autoLockMinutes}
+        maskOnBlur={maskOnBlur}
+        securityLogs={securityLogs}
+        onClose={() => setPinSettingsOpen(false)}
+        onSavePin={handleSavePin}
+        onDisablePin={handleDisablePin}
+        onLockNow={handleLockAppNow}
+        onChangeAutoLock={handleChangeAutoLock}
+        onToggleMaskOnBlur={handleToggleMaskOnBlur}
+        onTogglePrivacyMask={handleTogglePrivacyMask}
+        onClearLogs={handleClearSecurityLogs}
       />
     </div>
   );

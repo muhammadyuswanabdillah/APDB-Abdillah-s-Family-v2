@@ -653,6 +653,223 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       'Mengetuk kartu anggota di dalam panel Rekap per Anggota langsung menyaring tabel Buku Kas untuk anggota tersebut.',
     ],
   },
+  {
+    id: 'quick-templates-daily-limit',
+    order: '23',
+    title: 'Template Transaksi Cepat & Batas Belanja Harian Aman',
+    summary:
+      'Cara mencatat pengeluaran rutin dalam 1 klik dengan template serta membaca jatah belanja harian aman di halaman Ringkasan.',
+    targetTab: 'overview',
+    targetLabel: 'Buka Ringkasan',
+    steps: [
+      {
+        title: 'Gunakan Template Transaksi Cepat di formulir Catat Transaksi',
+        detail:
+          'Buka "+ Catat Transaksi", klik salah satu chip Template Cepat (misalnya Token Listrik, Isi BBM, atau Belanja Dapur) untuk mengisi jenis, kategori, nominal, dan keterangan seketika.',
+      },
+      {
+        title: 'Simpan template kustom milik keluarga',
+        detail:
+          'Isi kolom transaksi yang sering berulang lalu klik "Simpan jadi Template" di bagian bawah formulir agar muncul permanen di daftar chip cepat.',
+      },
+      {
+        title: 'Pantau Batas Belanja Harian Aman di Ringkasan',
+        detail:
+          'Panel proyeksi di bawah kartu KPI Ringkasan menghitung sisa kas bulan berjalan dikurangi tagihan rutin yang belum lunas lalu membaginya dengan sisa hari hingga akhir bulan.',
+      },
+    ],
+    tips: [
+      'Menjaga belanja harian di bawah angka Batas Belanja Harian Aman membantu memastikan tagihan rutin akhir bulan tetap aman terbayar.',
+    ],
+  },
+  {
+    id: 'future-simulators',
+    order: '24',
+    title: 'Kalkulator Simulasi Pendidikan, Dana Darurat & KPR',
+    summary:
+      'Cara menyusun target jangka panjang menggunakan kalkulator simulasi di menu Target Tabungan.',
+    targetTab: 'goals',
+    targetLabel: 'Buka Target Tabungan',
+    steps: [
+      {
+        title: 'Buka tab Simulasi & Kalkulator',
+        detail:
+          'Masuk ke menu "Target Tabungan" lalu pilih tab "Simulasi & Kalkulator" di kanan atas.',
+      },
+      {
+        title: 'Pilih kalkulator yang dibutuhkan',
+        detail:
+          'Hitung Dana Pendidikan Anak (memperhitungkan inflasi tahunan), Dana Darurat Ideal (6x/9x/12x pengeluaran dari rata-rata Buku Kas), atau Simulasi Cicilan/KPR (bunga Efektif vs Flat beserta rasio aman terhadap pemasukan).',
+      },
+      {
+        title: 'Simpan hasil simulasi dalam 1 klik',
+        detail:
+          'Klik "Jadikan Target Tabungan" untuk membuat target otomatis, atau "Simpan ke Hutang & Piutang" pada simulasi cicilan.',
+      },
+    ],
+    tips: [
+      'Usahakan porsi cicilan KPR atau kendaraan berada di batas aman ≤ 30% dari rata-rata pemasukan bulanan keluarga.',
+    ],
+  },
+  {
+    id: 'yearly-recap-csv',
+    order: '25',
+    title: 'Melihat Rekap Tahunan & Mengunduh CSV Tahunan',
+    summary:
+      'Cara meninjau ringkasan keuangan satu tahun penuh (Januari–Desember) dan mengunduhnya sebagai file spreadsheet CSV.',
+    targetTab: 'reports',
+    targetLabel: 'Buka Tren & PDF',
+    steps: [
+      {
+        title: 'Gulir ke bagian Rekap Tahunan di menu Tren & PDF',
+        detail:
+          'Pilih tahun yang ingin ditinjau pada pemilih tahun di kanan atas kartu "Rekap Tahunan & Ekspor CSV".',
+      },
+      {
+        title: 'Tinjau tabel 12 bulan & 5 pos pengeluaran teratas',
+        detail:
+          'Lihat pemasukan, pengeluaran, selisih bersih, jumlah transaksi tiap bulan dari Januari hingga Desember, serta 5 kategori pengeluaran terbesar sepanjang tahun tersebut.',
+      },
+      {
+        title: 'Unduh CSV Tahunan untuk Excel / Google Sheets',
+        detail:
+          'Klik tombol "Unduh CSV Tahunan" untuk menyimpan tabel ringkasan bulanan sekaligus seluruh rincian transaksi tahun terpilih dalam satu file .csv siap olah.',
+      },
+    ],
+    tips: [
+      'File CSV sudah menyertakan format UTF-8 BOM sehingga kolom Rupiah dan teks terbaca rapi saat langsung dibuka di Microsoft Excel.',
+    ],
+  },
+  {
+    id: 'free-tv-film-streaming',
+    order: '26',
+    title: 'Menonton TV & Film Gratis Langsung di Dalam Aplikasi',
+    summary:
+      'Cara memutar film klasik, saluran TV publik HLS (.m3u8), dan siaran YouTube Live langsung di menu Media tanpa berpindah situs, serta cara membuka portal TV resmi lainnya.',
+    targetTab: 'media',
+    targetLabel: 'Buka Media',
+    steps: [
+      {
+        title: 'Buka tab TV & Film di menu Media',
+        detail:
+          'Masuk ke menu "Media", lalu klik tab "TV & Film". Item berlabel "Putar di Aplikasi" (seperti film klasik Internet Archive, Big Buck Bunny, dan siaran YouTube Live) langsung memutar video di pemutar internal.',
+      },
+      {
+        title: 'Muat daftar saluran TV publik (.m3u / .m3u8)',
+        detail:
+          'Klik tombol "Muat TV Publik Indonesia (.m3u)", unggah file .m3u/.m3u8 milik Anda, atau tempel URL stream .m3u8 / .mp4 / archive.org di "+ Tambah Link / .m3u8" untuk memutarnya langsung di pemutar video internal.',
+      },
+      {
+        title: 'Cari ribuan film & kartun gratis untuk diputar langsung',
+        detail:
+          'Gulir ke bagian "Jelajah Film & Kartun Gratis Lainnya", pilih kategori (Film Panjang, Kartun & Animasi, Komedi Klasik, Sci-Fi & Misteri, atau TV Klasik) atau ketik kata kunci, lalu klik "Putar di Aplikasi".',
+      },
+    ],
+    tips: [
+      'Menempelkan link playlist YouTube (?list=...), archive.org/details/..., atau URL .m3u8 pada formulir tambah link otomatis terdeteksi sebagai video yang bisa diputar langsung di aplikasi.',
+    ],
+  },
+  {
+    id: 'privacy-pin-lock',
+    order: '27',
+    title: 'Pusat Keamanan: Mode Privasi, Kunci PIN & Auto-Lock Idle',
+    summary:
+      'Cara menyamarkan angka saldo, mengaktifkan kunci PIN anti-tebak, mengatur kunci otomatis saat idle, dan memantau log aktivitas keamanan.',
+    targetTab: 'overview',
+    targetLabel: 'Buka Ringkasan',
+    steps: [
+      {
+        title: 'Samarkan nominal secara instan atau saat pindah tab',
+        detail:
+          'Klik ikon mata di bar atas untuk menyembunyikan seluruh angka Rupiah menjadi Rp ••••••. Aktifkan opsi "Sensor Saldo Saat Pindah Tab Browser" di Pusat Keamanan agar angka otomatis disamarkan saat Anda membuka tab lain.',
+      },
+      {
+        title: 'Aktifkan Kunci PIN 4–6 digit & Idle Auto-Lock',
+        detail:
+          'Buka Pusat Keamanan (ikon perisai/gembok di bar atas atau menu samping), buat PIN 4–6 digit, lalu pilih durasi Kunci Otomatis Saat Idle (3, 5, 15, atau 30 menit). Salah memasukkan PIN 5 kali memicu jeda keamanan otomatis.',
+      },
+      {
+        title: 'Periksa status Perisai & Log Aktivitas',
+        detail:
+          'Gunakan tab Perisai untuk melihat lapisan perlindungan yang aktif dan tab Log untuk meninjau riwayat buka kunci, penguncian otomatis, atau percobaan PIN gagal pada perangkat ini.',
+      },
+    ],
+    tips: [
+      'Gunakan tombol "Kunci Sekarang" kapan saja di Pusat Keamanan sebelum meminjamkan ponsel atau laptop kepada orang lain.',
+    ],
+  },
+  {
+    id: 'cashflow-calendar-audit',
+    order: '28',
+    title: 'Kalender Arus Kas & Audit Tagihan Tahunan',
+    summary:
+      'Cara memantau tanggal masuk-keluar uang harian dan mengevaluasi total beban langganan dalam setahun.',
+    targetTab: 'reminders',
+    targetLabel: 'Buka Pengingat',
+    steps: [
+      {
+        title: 'Buka tab Kalender Arus Kas di menu Pengingat',
+        detail:
+          'Ketuk tanggal mana saja pada kalender 1–31 untuk melihat pemasukan, pengeluaran, serta tagihan atau cicilan yang jatuh tempo pada tanggal tersebut.',
+      },
+      {
+        title: 'Tinjau Audit Tahunan untuk evaluasi langganan',
+        detail:
+          'Pilih tab "Audit Tahunan" untuk melihat total biaya seluruh pos rutin jika dikalikan 12 bulan beserta persentasenya terhadap pemasukan keluarga.',
+      },
+    ],
+    tips: [
+      'Dari rincian tanggal di Kalender Arus Kas, Anda bisa menekan "Catat Transaksi di Tanggal Ini" dengan tanggal otomatis terisi.',
+    ],
+  },
+  {
+    id: 'event-mudik-budgets',
+    order: '29',
+    title: 'Merencanakan Anggaran Acara, Mudik & Liburan',
+    summary:
+      'Cara memisahkan dana acara khusus seperti mudik Lebaran, liburan sekolah, atau renovasi rumah.',
+    targetTab: 'budgets',
+    targetLabel: 'Buka Anggaran',
+    steps: [
+      {
+        title: 'Pilih tab Anggaran Acara & Mudik di menu Anggaran',
+        detail:
+          'Klik "Buat Rencana Acara" (atau "Muat Contoh Rencana Mudik") untuk menentukan plafon anggaran acara beserta tanggal perkiraan.',
+      },
+      {
+        title: 'Catat rincian pos dan pindahkan ke Buku Kas',
+        detail:
+          'Tambahkan pos pengeluaran (misal tiket, oleh-oleh, hotel), isi realisasi, lalu tekan "Catat ke Buku Kas" agar otomatis masuk ke laporan kas keluarga.',
+      },
+    ],
+    tips: [
+      'Pos yang sudah dibayar bisa ditandai centang agar sisa dana rencana acara selalu akurat.',
+    ],
+  },
+  {
+    id: 'warranty-stnk-fx',
+    order: '30',
+    title: 'Pelacak Garansi/Pajak STNK & Konverter Kurs',
+    summary:
+      'Cara mencatat tanggal jatuh tempo pajak kendaraan, garansi barang rumah, dan menghitung kurs valuta asing.',
+    targetTab: 'assets',
+    targetLabel: 'Buka Aset & Kekayaan',
+    steps: [
+      {
+        title: 'Pantau STNK, SIM & Garansi Elektronik',
+        detail:
+          'Di menu "Aset & Kekayaan", buka tab "Garansi & Pajak STNK" untuk mencatat tanggal berlaku dan estimasi biayanya. Klik "Perpanjang +1 Thn" setelah Anda memperpanjang pajak.',
+      },
+      {
+        title: 'Gunakan Konverter Kurs untuk tabungan valas/umrah',
+        detail:
+          'Buka tab "Konverter Kurs" untuk mengonversi USD, SAR, SGD, MYR, JPY, EUR, GBP, atau AUD ke Rupiah serta memperbarui kurs pasar terkini.',
+      },
+    ],
+    tips: [
+      'Item dengan sisa masa berlaku 30 hari atau kurang otomatis ditandai kuning sebagai pengingat dini.',
+    ],
+  },
 ];
 
 

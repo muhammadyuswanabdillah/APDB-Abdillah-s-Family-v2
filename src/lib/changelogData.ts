@@ -2,6 +2,79 @@ import { ChangelogEntry } from '../types/finance';
 
 export const BUILTIN_CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: 'v2.8.0',
+    version: 'v2.8.0',
+    date: '2026-12-09',
+    title: 'Pusat Keamanan Berlapis: Anti-Tebak PIN, Auto-Lock Idle, Log Aktivitas & Proteksi Server',
+    category: 'keamanan',
+    summary:
+      'Memperkuat perlindungan akun dan perangkat dengan enkripsi PIN acak PBKDF2, blokir sementara saat salah input, kunci otomatis saat idle, sensor layar saat pindah tab, pembatas laju server, dan log aktivitas keamanan.',
+    items: [
+      'Enkripsi PIN PBKDF2 & Anti-Brute-Force: PIN 4–6 digit kini diproses 100.000 putaran dengan jeda tunggu otomatis (30–300 detik) jika salah memasukkan PIN 5 kali berturut-turut.',
+      'Kunci Otomatis Saat Idle & Sensor Pindah Tab: Atur waktu tunggu (3–30 menit) untuk mengunci aplikasi otomatis saat ditinggal, serta samarkan saldo otomatis saat tab browser diminimalkan.',
+      'Pusat Keamanan & Log Aktivitas: Ketuk ikon perisai/gembok di bar atas atau sidebar untuk memeriksa status lapisan keamanan dan riwayat aktivitas buka kunci.',
+      'Pembatas Laju & Validasi Server: Endpoint server kini dilengkapi header keamanan HTTP, pembatasan jumlah permintaan per pengguna/IP, validasi keaslian file gambar unggahan, dan isolasi sandbox pada pemutar video tersemat.',
+    ],
+  },
+  {
+    id: 'v2.7.0',
+    version: 'v2.7.0',
+    date: '2026-12-09',
+    title: 'Mode Privasi & Kunci PIN, Kalender Arus Kas, Audit Langganan, Anggaran Acara & Pelacak Garansi/Kurs',
+    category: 'fitur',
+    summary:
+      'Menambahkan paket 5 fitur utilitas harian sekaligus: proteksi privasi nominal & kunci PIN aplikasi, kalender arus kas, audit tagihan tahunan, anggaran acara/mudik, serta pelacak garansi/STNK & konverter kurs.',
+    items: [
+      'Mode Privasi Nominal & Kunci PIN Aplikasi: Samarkan seluruh angka Rupiah menjadi Rp •••••• dengan 1 klik di header atas, serta lindungi akses aplikasi di perangkat bersama memakai PIN 4–6 digit.',
+      'Kalender Arus Kas & Jatuh Tempo (di menu Pengingat): Lihat pemasukan, pengeluaran, dan tanggal jatuh tempo tagihan/hutang per hari dari tanggal 1–31 beserta tombol catat transaksi langsung di tanggal terpilih.',
+      'Audit Langganan & Biaya Rutin Tahunan (di menu Pengingat): Hitung total komitmen rutin setahun penuh (×12 bulan), porsi terhadap rata-rata pemasukan, dan jeda langganan non-esensial dengan cepat.',
+      'Anggaran Acara, Mudik & Liburan Keluarga (di menu Anggaran): Rencanakan plafon acara khusus beserta rincian pos estimasi vs realisasi dan tombol Catat ke Buku Kas 1-klik.',
+      'Pelacak Garansi/Pajak STNK & Konverter Kurs (di menu Aset & Kekayaan): Pantau masa berlaku STNK, SIM, asuransi, dan garansi elektronik serta hitung konversi 8 mata uang asing (USD, SAR, SGD, MYR, JPY, EUR, GBP, AUD) ke Rupiah.',
+    ],
+  },
+  {
+    id: 'v2.6.2',
+    version: 'v2.6.2',
+    date: '2026-12-09',
+    title: 'Jelajah Ribuan Film & Kartun Gratis Langsung di Aplikasi',
+    category: 'fitur',
+    summary:
+      'Menambahkan mesin pencari katalog film panjang, kartun keluarga, komedi klasik, sci-fi, dan serial TV domain publik dari Internet Archive yang semuanya langsung diputar di pemutar internal aplikasi.',
+    items: [
+      'Bagian Jelajah Film & Kartun Gratis di tab TV & Film: Pilih kategori (Film Panjang, Kartun & Animasi, Komedi Klasik, Sci-Fi & Misteri, TV Klasik) atau cari judul tertentu langsung dari aplikasi.',
+      'Putar Langsung & Simpan Favorit: Klik Putar di Aplikasi untuk memutar film penuh di pemutar video internal tanpa berpindah situs, serta simpan judul favorit ke daftar keluarga.',
+    ],
+  },
+  {
+    id: 'v2.6.1',
+    version: 'v2.6.1',
+    date: '2026-12-09',
+    title: 'Pemutar TV & Film Gratis Langsung di Aplikasi (HLS .m3u8, Archive.org & YouTube)',
+    category: 'fitur',
+    summary:
+      'Menambahkan tab TV & Film Gratis di menu Media lengkap dengan pemutar video internal (HLS .m3u8, MP4, film klasik Internet Archive, dan YouTube Live) serta pemuat daftar saluran TV publik Indonesia.',
+    items: [
+      'Putar Langsung di Aplikasi: Film klasik domain publik (Charade, His Girl Friday, Gulliver’s Travels, Big Buck Bunny), anime resmi Muse ID Koleksi & Muse ID Dub TV, siaran YouTube Live 24 jam, playlist YouTube, serta URL .m3u8/.mp4 langsung diputar tanpa membuka situs luar.',
+      'Muat TV Publik Indonesia (.m3u) & Impor File .m3u: Tambahkan puluhan saluran TV streaming langsung (.m3u8) dalam 1 klik atau unggah playlist .m3u keluarga untuk diputar lewat pemutar HLS terintegrasi.',
+      'Direktori Portal Resmi Anime, TV & Film: Akses TVRI Klik, KompasTV, CNN Indonesia, MetroTV, Vidio, RCTI+, Muse Indonesia, Ani-One Indonesia/Asia, Bstation, NASA+, Plex, Tubi, dan Pluto TV.',
+    ],
+  },
+  {
+    id: 'v2.6.0',
+    version: 'v2.6.0',
+    date: '2026-12-09',
+    title: 'Template Transaksi Cepat, Batas Belanja Harian Aman, Simulasi Masa Depan & Rekap Tahunan',
+    category: 'fitur',
+    summary:
+      'Menambah otomasi pencatatan harian 1 klik, proyeksi arus kas akhir bulan, kalkulator simulasi jangka panjang, serta rekap dan ekspor CSV tahunan.',
+    items: [
+      'Template Transaksi Cepat 1-Klik: Pilih preset rutin (Token Listrik, Isi BBM, Belanja Dapur, Tiket & Parkir, Kiriman Orang Tua) atau simpan template kustom langsung di formulir Catat Transaksi.',
+      'Batas Belanja Harian Aman & Proyeksi Akhir Bulan: Hitung otomatis sisa hari bulan berjalan, tagihan rutin yang belum dibayar, proyeksi sisa kas akhir bulan, dan jatah belanja aman per hari di Ringkasan.',
+      'Simulasi & Kalkulator Masa Depan (di Target Tabungan): Hitung Dana Pendidikan Anak dengan inflasi tahunan, Dana Darurat Ideal (6x/9x/12x pengeluaran), serta Simulasi Cicilan / KPR (Efektif & Flat) lengkap dengan tombol simpan langsung ke Target Tabungan atau Hutang & Piutang.',
+      'Rekap Tahunan & Ekspor CSV Tahunan: Tinjau akumulasi Januari–Desember per tahun beserta 5 pos pengeluaran teratas dan unduh file CSV tahunan di menu Tren & PDF.',
+    ],
+  },
+  {
     id: 'v2.5.0',
     version: 'v2.5.0',
     date: '2026-12-09',

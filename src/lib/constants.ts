@@ -53,7 +53,20 @@ export const EXPENSE_CATEGORY_COLORS: Record<string, string> = {
   'Parkir Stasiun': '#64748B',
 };
 
+let privacyMaskEnabled = false;
+
+export function setPrivacyMaskEnabled(enabled: boolean): void {
+  privacyMaskEnabled = enabled;
+}
+
+export function isPrivacyMaskEnabled(): boolean {
+  return privacyMaskEnabled;
+}
+
 export function formatRupiah(amount: number): string {
+  if (privacyMaskEnabled) {
+    return amount < 0 ? '-Rp ••••••' : 'Rp ••••••';
+  }
   const rounded = Math.round(amount);
   const absFormatted = new Intl.NumberFormat('id-ID').format(Math.abs(rounded));
   return rounded < 0 ? `-Rp ${absFormatted}` : `Rp ${absFormatted}`;

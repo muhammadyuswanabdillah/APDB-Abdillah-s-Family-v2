@@ -93,7 +93,30 @@ export interface BannerSettings {
   slides: BannerSlide[];
 }
 
-export type MediaTabKind = 'music' | 'radio' | 'youtube';
+export type MediaTabKind = 'music' | 'radio' | 'youtube' | 'tv_film';
+
+export type StreamingCategory =
+  | 'tv_indonesia'
+  | 'tv_berita_dunia'
+  | 'film_gratis'
+  | 'edukasi_anak'
+  | 'kustom';
+
+export type StreamingPlaybackKind = 'hls' | 'video' | 'youtube' | 'embed' | 'external';
+
+export interface StreamingLinkItem {
+  id: string;
+  title: string;
+  provider: string;
+  category: StreamingCategory;
+  region: string;
+  url: string;
+  description: string;
+  youtubeVideoId?: string;
+  embedUrl?: string;
+  streamUrl?: string;
+  isCustom?: boolean;
+}
 
 export interface MusicTrack {
   id: string;

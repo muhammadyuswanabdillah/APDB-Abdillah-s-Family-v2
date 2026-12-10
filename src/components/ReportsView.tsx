@@ -1,5 +1,5 @@
 import { FormEvent, useMemo, useState } from 'react';
-import { BarChart3, Loader2, Printer, Send, Sparkles } from 'lucide-react';
+import { BarChart3, Download, Loader2, Printer, Send, Sparkles } from 'lucide-react';
 import { auth } from '../lib/firebase';
 import {
   EXPENSE_CATEGORIES,
@@ -45,10 +45,24 @@ export function ReportsView({
   transfers = [],
 }: ReportsViewProps) {
   const [rangeMonths, setRangeMonths] = useState<6 | 12>(6);
+  const [selectedYear, setSelectedYear] = useState<string>(() => monthKey.slice(0, 4));
   const [questionInput, setQuestionInput] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
   const [aiResult, setAiResult] = useState<AiInsightResult | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
+
+  const availableYears = useMemo(() => {
+    const yearSet = new Set<string>([monthKey.slice(0, 4)]);
+    for (const t of transactions) {
+      const y = t.transactionDate.slice(0, 4);
+      if (/^\d{4}$/.test(y)) yearSet.add(y);
+    }
+    return Array.from(yearSet).sort((a, b) => b.localeCompare(a));
+  }, [monthKey, transactions]);
+
+  const activeYear = availableYears.includes(selectedYear)
+    ? selectedYear
+    : availableYears[0] || monthKey.slice(0, 4);
 
   const monthSeries = useMemo(() => {
     const keys: string[] = [];
@@ -120,6 +134,135 @@ export function ReportsView({
       0,
     );
   }, [fundingSources, transactions, transfers]);
+
+  const yearlySummary = useMemo(() => {
+    const yearTxs = transactions.filter((t) => t.transactionDate.startsWith(`${activeYear}-`));
+    const months = Array.from({ length: 12 }, (_, idx) => {
+      const mk = `${activeYear}-${String(idx + 1).padStart(2, '0')}`;
+      const mTxs = yearTxs.filter((t) => t.transactionDate.startsWith(mk));
+      const income = mTxs.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0);
+      const expense = mTxs.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+      return {
+        monthKey: mk,
+        label: new Intl.DateTimeFormat('id-ID', { month: 'long' }).format(
+          new Date(Number(activeYear), idx, 1),
+        ),
+        income,
+        expense,
+        net: income - expense,
+        count: mTxs.length,
+      };
+    });
+
+    const totalIncome = months.reduce((s, m) => s + m.income, 0);
+    const totalExpense = months.reduce((s, m) => s + m.expense, 0);
+    const totalNet = totalIncome - totalExpense;
+    const savingsRatePct = totalIncome > 0 ? (totalNet / totalIncome) * 100 : 0;
+    const activeMonthCount = months.filter((m) => m.income > 0 || m.expense > 0).length;
+
+    const topCats = EXPENSE_CATEGORIES.map((cat) => {
+      const total = yearTxs
+        .filter((t) => t.type === 'expense' && t.category === cat)
+        .reduce((s, t) => s + t.amount, 0);
+      return {
+        category: cat,
+        total,
+        share: totalExpense > 0 ? (total / totalExpense) * 100 : 0,
+      };
+    })
+      .filter((c) => c.total > 0)
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 5);
+
+    return {
+      yearTxs,
+      months,
+      totalIncome,
+      totalExpense,
+      totalNet,
+      savingsRatePct,
+      activeMonthCount,
+      topCats,
+    };
+  }, [activeYear, transactions]);
+
+  function escapeCsvCell(value: string | number): string {
+    const str = String(value ?? '');
+    if (/[",\n\r]/.test(str)) {
+      return `"${str.replace(/"/g, '""')}"`;
+    }
+    return str;
+  }
+
+  function handleDownloadYearlyCsv() {
+    const lines: string[] = [];
+    lines.push(
+      [
+        `REKAP TAHUNAN ${activeYear}`,
+        familyName,
+        `Total Pemasukan: ${yearlySummary.totalIncome}`,
+        `Total Pengeluaran: ${yearlySummary.totalExpense}`,
+        `Selisih Bersih: ${yearlySummary.totalNet}`,
+      ]
+        .map(escapeCsvCell)
+        .join(','),
+    );
+    lines.push('');
+    lines.push(['Bulan', 'Pemasukan (Rp)', 'Pengeluaran (Rp)', 'Selisih Bersih (Rp)', 'Jumlah Transaksi'].join(','));
+    for (const m of yearlySummary.months) {
+      lines.push(
+        [m.label, m.income, m.expense, m.net, m.count].map(escapeCsvCell).join(','),
+      );
+    }
+    lines.push(
+      [
+        `TOTAL ${activeYear}`,
+        yearlySummary.totalIncome,
+        yearlySummary.totalExpense,
+        yearlySummary.totalNet,
+        yearlySummary.yearTxs.length,
+      ]
+        .map(escapeCsvCell)
+        .join(','),
+    );
+
+    if (yearlySummary.yearTxs.length > 0) {
+      lines.push('');
+      lines.push(
+        ['Tanggal', 'Jenis', 'Kategori', 'Nominal (Rp)', 'Sumber Dana', 'Anggota', 'Keterangan'].join(','),
+      );
+      const sorted = [...yearlySummary.yearTxs].sort((a, b) =>
+        a.transactionDate.localeCompare(b.transactionDate),
+      );
+      for (const tx of sorted) {
+        lines.push(
+          [
+            tx.transactionDate,
+            tx.type === 'income' ? 'Pemasukan' : 'Pengeluaran',
+            tx.category,
+            tx.amount,
+            tx.fundingSourceName || '-',
+            tx.memberName || '-',
+            tx.description || '',
+          ]
+            .map(escapeCsvCell)
+            .join(','),
+        );
+      }
+    }
+
+    const blob = new Blob([`\uFEFF${lines.join('\r\n')}`], {
+      type: 'text/csv;charset=utf-8;',
+    });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `kas-keluarga-tahunan-${activeYear}.csv`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+    URL.revokeObjectURL(url);
+  }
 
   function handlePrintPdf() {
     window.print();
@@ -509,6 +652,149 @@ export function ReportsView({
             ))}
           </div>
         )}
+      </section>
+
+      {/* Yearly Recap & Annual CSV Export */}
+      <section className="bg-surface border border-line rounded-xl p-5 sm:p-6 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-line-subtle pb-4">
+          <div>
+            <h3 className="text-base font-semibold text-ink">
+              Rekap Tahunan {activeYear} & Ekspor CSV
+            </h3>
+            <p className="text-xs text-ink-subtle mt-0.5">
+              Ringkasan akumulasi Januari–Desember {activeYear} ({yearlySummary.activeMonthCount} bulan aktif ·{' '}
+              {yearlySummary.yearTxs.length} transaksi).
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 print:hidden">
+            <select
+              aria-label="Pilih tahun laporan"
+              value={activeYear}
+              onChange={(e) => setSelectedYear(e.target.value)}
+              className="px-3 py-2 min-h-[40px] text-xs font-mono font-semibold text-ink bg-surface border border-line rounded-lg"
+            >
+              {availableYears.map((y) => (
+                <option key={y} value={y}>
+                  Tahun {y}
+                </option>
+              ))}
+            </select>
+
+            <button
+              type="button"
+              onClick={handleDownloadYearlyCsv}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] text-xs font-semibold text-brand-ink bg-brand-soft hover:opacity-90 rounded-lg transition-opacity whitespace-nowrap"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Unduh CSV Tahunan</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <div className="p-3.5 rounded-lg bg-surface-hover border border-line-subtle space-y-1">
+            <p className="text-[11px] text-ink-subtle">Pemasukan {activeYear}</p>
+            <p className="text-sm sm:text-base font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-400 truncate">
+              {formatRupiah(yearlySummary.totalIncome)}
+            </p>
+          </div>
+          <div className="p-3.5 rounded-lg bg-surface-hover border border-line-subtle space-y-1">
+            <p className="text-[11px] text-ink-subtle">Pengeluaran {activeYear}</p>
+            <p className="text-sm sm:text-base font-bold font-mono tabular-nums text-red-600 dark:text-red-400 truncate">
+              {formatRupiah(yearlySummary.totalExpense)}
+            </p>
+          </div>
+          <div className="p-3.5 rounded-lg bg-surface-hover border border-line-subtle space-y-1">
+            <p className="text-[11px] text-ink-subtle">Surplus / Defisit {activeYear}</p>
+            <p
+              className={`text-sm sm:text-base font-bold font-mono tabular-nums truncate ${
+                yearlySummary.totalNet >= 0 ? 'text-ink' : 'text-red-600 dark:text-red-400'
+              }`}
+            >
+              {formatRupiah(yearlySummary.totalNet)}
+            </p>
+          </div>
+          <div className="p-3.5 rounded-lg bg-surface-hover border border-line-subtle space-y-1">
+            <p className="text-[11px] text-ink-subtle">Rasio Tabungan Tahunan</p>
+            <p
+              className={`text-sm sm:text-base font-bold font-mono tabular-nums ${
+                yearlySummary.savingsRatePct >= 0 ? 'text-brand-ink' : 'text-red-600 dark:text-red-400'
+              }`}
+            >
+              {yearlySummary.savingsRatePct.toFixed(1)}%
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <div className="lg:col-span-8 overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-line bg-surface-hover text-[11px] font-medium text-ink-subtle">
+                  <th className="py-2 px-3">Bulan</th>
+                  <th className="py-2 px-3 text-right">Pemasukan</th>
+                  <th className="py-2 px-3 text-right">Pengeluaran</th>
+                  <th className="py-2 px-3 text-right">Selisih</th>
+                  <th className="py-2 px-3 text-right">Trx</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line-subtle">
+                {yearlySummary.months.map((m) => (
+                  <tr key={m.monthKey} className={m.count === 0 ? 'opacity-55' : ''}>
+                    <td className="py-2 px-3 font-medium text-ink whitespace-nowrap">{m.label}</td>
+                    <td className="py-2 px-3 text-right font-mono tabular-nums text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+                      {formatRupiah(m.income)}
+                    </td>
+                    <td className="py-2 px-3 text-right font-mono tabular-nums text-red-600 dark:text-red-400 whitespace-nowrap">
+                      {formatRupiah(m.expense)}
+                    </td>
+                    <td
+                      className={`py-2 px-3 text-right font-mono font-semibold tabular-nums whitespace-nowrap ${
+                        m.net >= 0 ? 'text-ink' : 'text-red-600 dark:text-red-400'
+                      }`}
+                    >
+                      {formatRupiah(m.net)}
+                    </td>
+                    <td className="py-2 px-3 text-right font-mono tabular-nums text-ink-subtle">
+                      {m.count}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="lg:col-span-4 bg-surface-hover border border-line-subtle rounded-xl p-4 space-y-3">
+            <h4 className="text-xs font-semibold text-ink">
+              5 Pos Pengeluaran Teratas {activeYear}
+            </h4>
+            {yearlySummary.topCats.length === 0 ? (
+              <p className="text-xs text-ink-subtle">
+                Belum ada pengeluaran tercatat pada tahun {activeYear}.
+              </p>
+            ) : (
+              <div className="space-y-2.5">
+                {yearlySummary.topCats.map((cat) => (
+                  <div key={cat.category} className="space-y-1">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-medium text-ink truncate">{cat.category}</span>
+                      <span className="font-mono tabular-nums text-ink-subtle shrink-0">
+                        {formatRupiah(cat.total)} ({cat.share.toFixed(0)}%)
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full bg-surface-muted rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-brand rounded-full"
+                        style={{ width: `${Math.min(100, Math.max(4, cat.share))}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
       </section>
     </div>
   );

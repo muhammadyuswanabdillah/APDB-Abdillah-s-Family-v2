@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { formatRupiah } from '../lib/constants';
+import { formatRupiah, isPrivacyMaskEnabled } from '../lib/constants';
 
 interface AnimatedRupiahProps {
   value: number;
@@ -16,7 +16,7 @@ export function AnimatedRupiah({ value, prefix = '', className = '' }: AnimatedR
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    if (prefersReduced) {
+    if (prefersReduced || isPrivacyMaskEnabled()) {
       currentRef.current = value;
       setDisplayValue(value);
       return;
@@ -50,10 +50,9 @@ export function AnimatedRupiah({ value, prefix = '', className = '' }: AnimatedR
     return () => cancelAnimationFrame(frameId);
   }, [value]);
 
-  return (
-    <span className={`tabular-nums ${className}`}>
-      {prefix}
-      {formatRupiah(displayValue)}
-    </span>
-  );
+  const rendered = isPrivacyMaskEnabled()
+    ? formatRupiah(value)
+    : `${prefix}${formatRupiah(displayValue)}`;
+
+  return <span className={`tabular-nums ${className}`}>{rendered}</span>;
 }

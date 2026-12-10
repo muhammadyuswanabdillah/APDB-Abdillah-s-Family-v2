@@ -184,6 +184,13 @@ export function FamilyCollabView({
     if (!file) return;
     setSyncError(null);
     setSyncStatus(null);
+
+    if (file.size > 5 * 1024 * 1024) {
+      setSyncError('Ukuran file paket cadangan maksimal 5 MB.');
+      e.target.value = '';
+      return;
+    }
+
     setImportingPkg(true);
 
     try {
@@ -191,6 +198,12 @@ export function FamilyCollabView({
       const parsed = JSON.parse(text) as FamilyExportPackage;
       if (parsed.schemaVersion !== 1 || !Array.isArray(parsed.transactions)) {
         throw new Error('Format file paket keluarga tidak valid.');
+      }
+      if (parsed.transactions.length > 500) {
+        throw new Error('Jumlah transaksi dalam 1 file paket dibatasi maksimal 500 catatan.');
+      }
+      if (Array.isArray(parsed.fundingSources) && parsed.fundingSources.length > 50) {
+        throw new Error('Jumlah sumber dana dalam 1 file paket dibatasi maksimal 50 rekening.');
       }
       await onImportFamilyPackage(parsed);
       setSyncStatus(
