@@ -57,6 +57,8 @@ export type ActiveTab =
   | 'budgets'
   | 'goals'
   | 'shopping'
+  | 'debts'
+  | 'assets'
   | 'reports'
   | 'zakat'
   | 'sheets'
@@ -233,3 +235,43 @@ export interface ShoppingWishlistItem {
   notes: string;
   createdAt: string;
 }
+
+export type DebtKind = 'debt' | 'receivable';
+
+export interface DebtPaymentLog {
+  id: string;
+  amount: number;
+  date: string; // YYYY-MM-DD
+  note: string;
+}
+
+export interface DebtReceivableItem {
+  id: string;
+  kind: DebtKind;
+  counterparty: string;
+  title: string;
+  totalAmount: number;
+  paidAmount: number;
+  dueDate: string; // YYYY-MM-DD or ''
+  notes: string;
+  payments: DebtPaymentLog[];
+  createdAt: string;
+}
+
+export type AssetCategory =
+  | 'Emas & Logam Mulia'
+  | 'Properti & Tanah'
+  | 'Kendaraan'
+  | 'Investasi & Reksadana'
+  | 'Deposito & Lainnya';
+
+export interface FamilyAssetItem {
+  id: string;
+  name: string;
+  category: AssetCategory;
+  estimatedValue: number;
+  goldGrams?: number; // when category === 'Emas & Logam Mulia'
+  notes: string;
+  updatedAt: string; // YYYY-MM-DD
+}
+

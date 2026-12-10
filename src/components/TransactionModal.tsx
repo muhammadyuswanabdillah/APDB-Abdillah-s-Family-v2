@@ -18,6 +18,7 @@ export interface TransactionPrefill {
   amount: number;
   fundingSourceId: string;
   description: string;
+  memberName?: string;
 }
 
 interface TransactionModalProps {
@@ -109,7 +110,7 @@ export function TransactionModal({
       setFundingSourceId(stillExists ? prefillTransaction.fundingSourceId : fundingSources[0]?.id || '');
       setDescription(prefillTransaction.description);
       setTransactionDate(getTodayDateString());
-      setMemberName('Bersama');
+      setMemberName(prefillTransaction.memberName || 'Bersama');
     } else {
       const nextType = defaultType;
       setType(nextType);

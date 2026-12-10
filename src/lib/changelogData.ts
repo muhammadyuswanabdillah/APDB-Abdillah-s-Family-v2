@@ -2,6 +2,21 @@ import { ChangelogEntry } from '../types/finance';
 
 export const BUILTIN_CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: 'v2.5.0',
+    version: 'v2.5.0',
+    date: '2026-12-09',
+    title: 'Hutang & Piutang, Aset & Kekayaan Bersih, Rekap Anggota & Duplikat Transaksi',
+    category: 'fitur',
+    summary:
+      'Melengkapi manajemen keuangan keluarga dengan pencatatan cicilan/hutang-piutang, pelacak aset emas & kekayaan bersih, serta peningkatan Buku Kas untuk rekap per anggota dan duplikat cepat.',
+    items: [
+      'Menu Hutang & Piutang: Catat pinjaman/cicilan keluarga dan dana yang dipinjam orang lain lengkap dengan tenggat waktu, riwayat cicilan, dan tombol bayar yang langsung mencatat ke Buku Kas.',
+      'Menu Aset & Kekayaan Bersih: Hitung total kekayaan bersih keluarga secara otomatis (Kas + Aset Non-Kas + Piutang - Hutang), termasuk valuasi Emas otomatis berdasarkan berat gram dan harga emas terkini.',
+      'Rekap per Anggota & Filter Anggota di Buku Kas: Saring transaksi berdasarkan nama anggota pencatat dan lihat total pemasukan/pengeluaran masing-masing anggota.',
+      'Tombol Catat Ulang / Duplikat Transaksi: Salin transaksi berulang di Buku Kas dengan 1 klik tanpa perlu mengetik ulang dari awal.',
+    ],
+  },
+  {
     id: 'v2.4.0',
     version: 'v2.4.0',
     date: '2026-12-09',

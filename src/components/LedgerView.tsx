@@ -1,7 +1,19 @@
 import { useMemo, useState } from 'react';
-import { ArrowDownLeft, ArrowUpRight, Download, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react';
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  Copy,
+  Download,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+  Upload,
+  Users,
+} from 'lucide-react';
 import {
   EXPENSE_CATEGORIES,
+  FAMILY_MEMBERS,
   formatMonthLabel,
   formatRupiah,
   formatShortDate,
@@ -14,11 +26,13 @@ interface LedgerViewProps {
   monthKey: string;
   transactions: TransactionItem[];
   fundingSources: FundingSource[];
+  memberOptions?: string[];
   initialCategoryFilter: string;
   onClearInitialCategory: () => void;
   onOpenNewTransaction: (type?: TransactionType) => void;
   onOpenImportCsv: () => void;
   onEditTransaction: (tx: TransactionItem) => void;
+  onDuplicateTransaction?: (tx: TransactionItem) => void;
   onDeleteTransaction: (tx: TransactionItem) => void;
 }
 
@@ -27,21 +41,35 @@ export function LedgerView({
   monthKey,
   transactions,
   fundingSources,
+  memberOptions,
   initialCategoryFilter,
   onClearInitialCategory,
   onOpenNewTransaction,
   onOpenImportCsv,
   onEditTransaction,
+  onDuplicateTransaction,
   onDeleteTransaction,
 }: LedgerViewProps) {
   const [searchTerm, setSearchTerm] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | 'income' | 'expense'>('all');
   const [categoryFilter, setCategoryFilter] = useState<string>(initialCategoryFilter || 'all');
   const [sourceFilter, setSourceFilter] = useState<string>('all');
+  const [memberFilter, setMemberFilter] = useState<string>('all');
   const [scopeFilter, setScopeFilter] = useState<'month' | 'all'>('month');
+  const [showMemberSummary, setShowMemberSummary] = useState(false);
 
   const activeCategory = initialCategoryFilter || categoryFilter;
   const isCompact = layout === 'compact';
+
+  const allMemberChoices = useMemo(() => {
+    const set = new Set<string>(
+      memberOptions && memberOptions.length > 0 ? memberOptions : [...FAMILY_MEMBERS],
+    );
+    for (const tx of transactions) {
+      if (tx.memberName) set.add(tx.memberName);
+    }
+    return Array.from(set);
+  }, [memberOptions, transactions]);
 
   const filtered = useMemo(() => {
     const query = searchTerm.trim().toLowerCase();
@@ -51,6 +79,7 @@ export function LedgerView({
         if (typeFilter !== 'all' && tx.type !== typeFilter) return false;
         if (activeCategory !== 'all' && tx.category !== activeCategory) return false;
         if (sourceFilter !== 'all' && tx.fundingSourceId !== sourceFilter) return false;
+        if (memberFilter !== 'all' && tx.memberName !== memberFilter) return false;
         if (query) {
           const hay = `${tx.description} ${tx.category} ${tx.fundingSourceName} ${tx.memberName}`.toLowerCase();
           if (!hay.includes(query)) return false;
@@ -58,7 +87,31 @@ export function LedgerView({
         return true;
       })
       .sort((a, b) => b.transactionDate.localeCompare(a.transactionDate));
-  }, [transactions, scopeFilter, monthKey, typeFilter, activeCategory, sourceFilter, searchTerm]);
+  }, [
+    transactions,
+    scopeFilter,
+    monthKey,
+    typeFilter,
+    activeCategory,
+    sourceFilter,
+    memberFilter,
+    searchTerm,
+  ]);
+
+  const memberBreakdown = useMemo(() => {
+    const map = new Map<string, { income: number; expense: number; count: number }>();
+    for (const tx of filtered) {
+      const name = tx.memberName || 'Bersama';
+      const entry = map.get(name) || { income: 0, expense: 0, count: 0 };
+      if (tx.type === 'income') entry.income += tx.amount;
+      else entry.expense += tx.amount;
+      entry.count += 1;
+      map.set(name, entry);
+    }
+    return Array.from(map.entries())
+      .map(([name, stats]) => ({ name, ...stats }))
+      .sort((a, b) => b.expense + b.income - (a.expense + a.income));
+  }, [filtered]);
 
   const sumIncome = filtered
     .filter((t) => t.type === 'income')
@@ -188,7 +241,7 @@ export function LedgerView({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
           <div className="relative">
             <Search className="w-4 h-4 text-ink-subtle absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
@@ -236,36 +289,99 @@ export function LedgerView({
               </option>
             ))}
           </select>
+
+          <select
+            aria-label="Filter anggota keluarga"
+            value={memberFilter}
+            onChange={(e) => setMemberFilter(e.target.value)}
+            className="w-full px-3 py-2 min-h-[40px] text-sm text-ink border border-line rounded-lg bg-surface focus:outline-none focus:ring-2 focus:ring-brand/20 focus:border-brand"
+          >
+            <option value="all">Semua Anggota</option>
+            {allMemberChoices.map((member) => (
+              <option key={member} value={member}>
+                {member}
+              </option>
+            ))}
+          </select>
         </div>
       </section>
 
       {/* Summary Strip for Filtered Results */}
-      <div
-        className={`bg-surface border border-line rounded-xl ${
-          isCompact ? 'px-4 py-3' : 'px-6 py-4'
-        } flex flex-wrap items-center justify-between gap-4 text-sm`}
-      >
-        <span className="text-ink-muted tabular-nums">
-          Menampilkan <strong className="text-ink">{filtered.length}</strong> transaksi
-        </span>
-        <div className="flex flex-wrap items-center gap-6 tabular-nums">
-          <span className="text-ink-muted">
-            Total Masuk:{' '}
-            <strong className="font-mono text-emerald-700 dark:text-emerald-400">
-              {formatRupiah(sumIncome)}
-            </strong>
-          </span>
-          <span className="text-ink-muted">
-            Total Keluar:{' '}
-            <strong className="font-mono text-red-600 dark:text-red-400">
-              {formatRupiah(sumExpense)}
-            </strong>
-          </span>
-          <span className="text-ink-muted">
-            Selisih:{' '}
-            <strong className="font-mono text-ink">{formatRupiah(sumIncome - sumExpense)}</strong>
-          </span>
+      <div className="bg-surface border border-line rounded-xl overflow-hidden">
+        <div
+          className={`${
+            isCompact ? 'px-4 py-3' : 'px-6 py-4'
+          } flex flex-wrap items-center justify-between gap-4 text-sm`}
+        >
+          <div className="flex items-center gap-3 flex-wrap">
+            <span className="text-ink-muted tabular-nums">
+              Menampilkan <strong className="text-ink">{filtered.length}</strong> transaksi
+            </span>
+            {memberBreakdown.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowMemberSummary((prev) => !prev)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-brand-ink bg-brand-soft rounded-md hover:opacity-90 transition-opacity"
+              >
+                <Users className="w-3.5 h-3.5" />
+                <span>{showMemberSummary ? 'Tutup Rekap Anggota' : 'Rekap per Anggota'}</span>
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-6 tabular-nums">
+            <span className="text-ink-muted">
+              Total Masuk:{' '}
+              <strong className="font-mono text-emerald-700 dark:text-emerald-400">
+                {formatRupiah(sumIncome)}
+              </strong>
+            </span>
+            <span className="text-ink-muted">
+              Total Keluar:{' '}
+              <strong className="font-mono text-red-600 dark:text-red-400">
+                {formatRupiah(sumExpense)}
+              </strong>
+            </span>
+            <span className="text-ink-muted">
+              Selisih:{' '}
+              <strong className="font-mono text-ink">{formatRupiah(sumIncome - sumExpense)}</strong>
+            </span>
+          </div>
         </div>
+
+        {showMemberSummary && memberBreakdown.length > 0 && (
+          <div className="border-t border-line-subtle px-4 sm:px-6 py-4 bg-surface-hover/50 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {memberBreakdown.map((m) => {
+              const isSelected = memberFilter === m.name;
+              return (
+                <button
+                  key={m.name}
+                  type="button"
+                  onClick={() => setMemberFilter((prev) => (prev === m.name ? 'all' : m.name))}
+                  className={`text-left p-3 rounded-lg border transition-colors ${
+                    isSelected
+                      ? 'border-brand bg-brand-soft/60'
+                      : 'border-line bg-surface hover:border-brand/40'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-ink truncate">{m.name}</span>
+                    <span className="text-[11px] font-mono tabular-nums text-ink-subtle">
+                      {m.count}x
+                    </span>
+                  </div>
+                  <div className="mt-1.5 space-y-0.5 text-xs font-mono tabular-nums">
+                    <p className="text-emerald-700 dark:text-emerald-400">
+                      +{formatRupiah(m.income)}
+                    </p>
+                    <p className="text-red-600 dark:text-red-400">
+                      -{formatRupiah(m.expense)}
+                    </p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Ledger Table */}
@@ -275,7 +391,11 @@ export function LedgerView({
             <p className="text-sm text-ink-subtle">
               Tidak ada transaksi yang sesuai dengan filter saat ini.
             </p>
-            {(activeCategory !== 'all' || typeFilter !== 'all' || searchTerm || sourceFilter !== 'all') && (
+            {(activeCategory !== 'all' ||
+              typeFilter !== 'all' ||
+              searchTerm ||
+              sourceFilter !== 'all' ||
+              memberFilter !== 'all') && (
               <button
                 type="button"
                 onClick={() => {
@@ -283,6 +403,7 @@ export function LedgerView({
                   setTypeFilter('all');
                   handleCategoryChange('all');
                   setSourceFilter('all');
+                  setMemberFilter('all');
                 }}
                 className="px-4 py-2 text-xs font-medium text-brand-ink bg-brand-soft rounded-lg hover:opacity-90 transition-opacity"
               >
@@ -319,6 +440,17 @@ export function LedgerView({
                       {formatShortDate(tx.transactionDate)} · {tx.memberName}
                     </span>
                     <div className="flex items-center gap-1">
+                      {onDuplicateTransaction && (
+                        <button
+                          type="button"
+                          onClick={() => onDuplicateTransaction(tx)}
+                          className="min-h-[44px] min-w-[44px] flex items-center justify-center text-ink-subtle hover:text-brand rounded-lg transition-colors"
+                          aria-label={`Catat ulang ${tx.description}`}
+                          title="Catat ulang transaksi serupa"
+                        >
+                          <Copy className="w-4 h-4" />
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => onEditTransaction(tx)}
@@ -419,6 +551,17 @@ export function LedgerView({
                       </td>
                       <td className={`${isCompact ? 'py-2 px-4' : 'py-3 px-6'} text-right whitespace-nowrap`}>
                         <div className="inline-flex items-center gap-1">
+                          {onDuplicateTransaction && (
+                            <button
+                              type="button"
+                              onClick={() => onDuplicateTransaction(tx)}
+                              className="p-2 text-ink-subtle hover:text-brand rounded-md transition-colors"
+                              aria-label={`Catat ulang ${tx.description}`}
+                              title="Catat ulang transaksi serupa"
+                            >
+                              <Copy className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => onEditTransaction(tx)}

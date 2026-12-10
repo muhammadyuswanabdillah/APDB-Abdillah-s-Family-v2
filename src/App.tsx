@@ -15,6 +15,7 @@ import {
   ChevronRight,
   Disc3,
   FileSpreadsheet,
+  HandCoins,
   History,
   LayoutDashboard,
   LogOut,
@@ -27,6 +28,7 @@ import {
   Play,
   Plus,
   Radio,
+  Scale,
   ShoppingBag,
   Square,
   Target,
@@ -102,6 +104,13 @@ import {
   saveTransfers,
 } from './lib/transfersStorage';
 import { getSavedShoppingItems, saveShoppingItems } from './lib/shoppingStorage';
+import { getSavedDebts, saveDebts } from './lib/debtsStorage';
+import {
+  getSavedAssets,
+  getSavedGoldPricePerGram,
+  saveAssets,
+  saveGoldPricePerGram,
+} from './lib/assetsStorage';
 import {
   FamilyExportPackage,
   getSavedCollabSettings,
@@ -113,6 +122,8 @@ import {
   BannerSettings,
   BillReminder,
   CategoryBudget,
+  DebtReceivableItem,
+  FamilyAssetItem,
   FamilyCollabSettings,
   FundingSource,
   LayoutMode,
@@ -139,6 +150,8 @@ import { ReportsView } from './components/ReportsView';
 import { GoogleSheetsView } from './components/GoogleSheetsView';
 import { FamilyCollabView } from './components/FamilyCollabView';
 import { ShoppingWishlistView } from './components/ShoppingWishlistView';
+import { DebtsView } from './components/DebtsView';
+import { AssetsNetWorthView } from './components/AssetsNetWorthView';
 import { ZakatThrView } from './components/ZakatThrView';
 import { ActiveAudioState, MediaView } from './components/MediaView';
 import { GuideView } from './components/GuideView';
@@ -168,6 +181,8 @@ const NAV_ITEMS: NavItemConfig[] = [
   { id: 'reminders', label: 'Pengingat', mobileLabel: 'Tagihan', group: 'finance', icon: BellRing },
   { id: 'budgets', label: 'Anggaran', mobileLabel: 'Budget', group: 'finance', icon: PieChart },
   { id: 'shopping', label: 'Belanja & Wishlist', mobileLabel: 'Belanja', group: 'finance', icon: ShoppingBag },
+  { id: 'debts', label: 'Hutang & Piutang', mobileLabel: 'Hutang', group: 'finance', icon: HandCoins },
+  { id: 'assets', label: 'Aset & Kekayaan', mobileLabel: 'Aset', group: 'finance', icon: Scale },
   { id: 'reports', label: 'Tren & PDF', mobileLabel: 'Laporan', group: 'finance', icon: BarChart3 },
   { id: 'zakat', label: 'Zakat & THR', mobileLabel: 'Zakat', group: 'finance', icon: Calculator },
   { id: 'sheets', label: 'Google Sheets', mobileLabel: 'Sheets', group: 'finance', icon: FileSpreadsheet },
@@ -189,6 +204,8 @@ const TOPNAV_PRIMARY_TABS: ActiveTab[] = [
 ];
 const TOPNAV_MORE_TABS: ActiveTab[] = [
   'shopping',
+  'debts',
+  'assets',
   'zakat',
   'sheets',
   'collab',
@@ -201,6 +218,8 @@ const TABS_WITHOUT_MONTH_FILTER: ActiveTab[] = [
   'goals',
   'reminders',
   'shopping',
+  'debts',
+  'assets',
   'zakat',
   'collab',
   'media',
@@ -310,6 +329,9 @@ function FinanceWorkspace() {
   const [goals, setGoals] = useState<SavingsGoal[]>([]);
   const [transfers, setTransfers] = useState<TransferRecord[]>([]);
   const [shoppingItems, setShoppingItems] = useState<ShoppingWishlistItem[]>([]);
+  const [debts, setDebts] = useState<DebtReceivableItem[]>([]);
+  const [assets, setAssets] = useState<FamilyAssetItem[]>([]);
+  const [goldPricePerGram, setGoldPricePerGram] = useState<number>(1_550_000);
   const [purchasingShoppingId, setPurchasingShoppingId] = useState<string | null>(null);
   const [collabSettings, setCollabSettings] = useState<FamilyCollabSettings>(() =>
     getSavedCollabSettings('default'),
@@ -413,12 +435,18 @@ function FinanceWorkspace() {
       setGoals([]);
       setTransfers([]);
       setShoppingItems([]);
+      setDebts([]);
+      setAssets([]);
+      setGoldPricePerGram(1_550_000);
       setCollabSettings(getSavedCollabSettings('default'));
       return;
     }
     setGoals(getSavedGoals(uid));
     setTransfers(getSavedTransfers(uid));
     setShoppingItems(getSavedShoppingItems(uid));
+    setDebts(getSavedDebts(uid));
+    setAssets(getSavedAssets(uid));
+    setGoldPricePerGram(getSavedGoldPricePerGram(uid));
     setCollabSettings(getSavedCollabSettings(uid));
   }, [uid]);
 
@@ -1141,6 +1169,87 @@ function FinanceWorkspace() {
     setTxModalOpen(true);
   }
 
+  function handleDuplicateTransaction(tx: TransactionItem) {
+    setEditingTx(null);
+    setPayingReminderId(null);
+    setPurchasingShoppingId(null);
+    setTxDefaultType(tx.type);
+    setTxPrefill({
+      type: tx.type,
+      category: tx.category,
+      amount: tx.amount,
+      fundingSourceId: tx.fundingSourceId,
+      description: tx.description,
+      memberName: tx.memberName || 'Bersama',
+    });
+    setTxModalOpen(true);
+  }
+
+  function handleSaveDebt(item: DebtReceivableItem) {
+    if (!uid) return;
+    setDebts((prev) => {
+      const exists = prev.some((d) => d.id === item.id);
+      const next = exists ? prev.map((d) => (d.id === item.id ? item : d)) : [item, ...prev];
+      saveDebts(uid, next);
+      return next;
+    });
+  }
+
+  function handleDeleteDebt(id: string) {
+    if (!uid) return;
+    setDebts((prev) => {
+      const next = prev.filter((d) => d.id !== id);
+      saveDebts(uid, next);
+      return next;
+    });
+  }
+
+  function handleRecordDebtPaymentToLedger(item: DebtReceivableItem, paidAmount: number) {
+    setEditingTx(null);
+    setPayingReminderId(null);
+    setPurchasingShoppingId(null);
+    const txType: TransactionType = item.kind === 'debt' ? 'expense' : 'income';
+    setTxDefaultType(txType);
+    setTxPrefill({
+      type: txType,
+      category: item.kind === 'debt' ? 'Keperluan Rumah Tangga' : 'Sumber Dana Lainnya',
+      amount: Math.max(1, Math.round(paidAmount)),
+      fundingSourceId: fundingSources[0]?.id || '',
+      description:
+        item.kind === 'debt'
+          ? `Bayar ${item.title} (${item.counterparty})`
+          : `Terima pelunasan ${item.title} (${item.counterparty})`,
+      memberName: 'Bersama',
+    });
+    setTxModalOpen(true);
+  }
+
+  function handleSaveAsset(asset: FamilyAssetItem) {
+    if (!uid) return;
+    setAssets((prev) => {
+      const exists = prev.some((a) => a.id === asset.id);
+      const next = exists ? prev.map((a) => (a.id === asset.id ? asset : a)) : [asset, ...prev];
+      saveAssets(uid, next);
+      return next;
+    });
+  }
+
+  function handleDeleteAsset(id: string) {
+    if (!uid) return;
+    setAssets((prev) => {
+      const next = prev.filter((a) => a.id !== id);
+      saveAssets(uid, next);
+      return next;
+    });
+  }
+
+  function handleUpdateGoldPrice(price: number) {
+    setGoldPricePerGram(price);
+    if (uid) {
+      saveGoldPricePerGram(uid, price);
+    }
+  }
+
   function handleUpdateCollabSettings(next: FamilyCollabSettings) {
     setCollabSettings(next);
     if (uid) {
@@ -1267,6 +1376,34 @@ function FinanceWorkspace() {
           }
         }
         saveShoppingItems(uid, merged);
+        return merged;
+      });
+    }
+
+    if (Array.isArray(pkg.debts) && pkg.debts.length > 0) {
+      setDebts((prev) => {
+        const existingIds = new Set(prev.map((d) => d.id));
+        const merged = [...prev];
+        for (const d of pkg.debts || []) {
+          if (d && d.id && !existingIds.has(d.id)) {
+            merged.push(d);
+          }
+        }
+        saveDebts(uid, merged);
+        return merged;
+      });
+    }
+
+    if (Array.isArray(pkg.assets) && pkg.assets.length > 0) {
+      setAssets((prev) => {
+        const existingIds = new Set(prev.map((a) => a.id));
+        const merged = [...prev];
+        for (const a of pkg.assets || []) {
+          if (a && a.id && !existingIds.has(a.id)) {
+            merged.push(a);
+          }
+        }
+        saveAssets(uid, merged);
         return merged;
       });
     }
@@ -1640,6 +1777,8 @@ function FinanceWorkspace() {
                         .filter(
                           (i) =>
                             i.id === 'shopping' ||
+                            i.id === 'debts' ||
+                            i.id === 'assets' ||
                             i.id === 'zakat' ||
                             i.id === 'sheets' ||
                             i.id === 'collab',
@@ -1788,11 +1927,13 @@ function FinanceWorkspace() {
                   monthKey={monthKey}
                   transactions={transactions}
                   fundingSources={fundingSources}
+                  memberOptions={memberOptions}
                   initialCategoryFilter={ledgerCategoryFilter}
                   onClearInitialCategory={() => setLedgerCategoryFilter('all')}
                   onOpenNewTransaction={openNewTransaction}
                   onOpenImportCsv={() => setImportModalOpen(true)}
                   onEditTransaction={openEditTransaction}
+                  onDuplicateTransaction={handleDuplicateTransaction}
                   onDeleteTransaction={setDeletingTx}
                 />
               )}
@@ -1860,6 +2001,30 @@ function FinanceWorkspace() {
                 />
               )}
 
+              {activeTab === 'debts' && (
+                <DebtsView
+                  items={debts}
+                  onSaveItem={handleSaveDebt}
+                  onDeleteItem={handleDeleteDebt}
+                  onRecordPaymentToLedger={handleRecordDebtPaymentToLedger}
+                />
+              )}
+
+              {activeTab === 'assets' && (
+                <AssetsNetWorthView
+                  assets={assets}
+                  goldPricePerGram={goldPricePerGram}
+                  fundingSources={fundingSources}
+                  transactions={transactions}
+                  transfers={transfers}
+                  debts={debts}
+                  onSaveAsset={handleSaveAsset}
+                  onDeleteAsset={handleDeleteAsset}
+                  onUpdateGoldPrice={handleUpdateGoldPrice}
+                  onNavigateTab={navigateToTab}
+                />
+              )}
+
               {activeTab === 'reports' && (
                 <ReportsView
                   appName={branding.appName}
@@ -1908,6 +2073,8 @@ function FinanceWorkspace() {
                   goals={goals}
                   transfers={transfers}
                   shoppingItems={shoppingItems}
+                  debts={debts}
+                  assets={assets}
                   onUpdateCollabSettings={handleUpdateCollabSettings}
                   onUpdateFamilyName={handleUpdateFamilyName}
                   onImportFamilyPackage={handleImportFamilyPackage}
@@ -2102,7 +2269,7 @@ function FinanceWorkspace() {
               </div>
 
               <div className="grid grid-cols-2 gap-2.5 max-h-[52vh] overflow-y-auto">
-                {(['sources', 'budgets', 'shopping', 'reports', 'zakat', 'sheets', 'collab', 'guide', 'changelog'] as ActiveTab[]).map((tabId) => {
+                {(['sources', 'budgets', 'shopping', 'debts', 'assets', 'reports', 'zakat', 'sheets', 'collab', 'guide', 'changelog'] as ActiveTab[]).map((tabId) => {
                   const cfg = NAV_ITEMS.find((n) => n.id === tabId);
                   if (!cfg) return null;
                   const Icon = cfg.icon;

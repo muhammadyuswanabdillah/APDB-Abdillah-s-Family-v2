@@ -581,5 +581,78 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       'Mengunci porsi simpanan minimal 20% di awal pembagian THR menjaga kondisi kas tetap aman setelah hari raya.',
     ],
   },
+  {
+    id: 'debts-receivables',
+    order: '20',
+    title: 'Mencatat Hutang, Cicilan & Piutang Keluarga',
+    summary:
+      'Cara melacak sisa cicilan atau pinjaman yang wajib dibayar serta piutang yang dipinjam pihak lain agar arus kas tetap sehat.',
+    targetTab: 'debts',
+    targetLabel: 'Buka Hutang & Piutang',
+    steps: [
+      {
+        title: 'Tambah catatan hutang atau piutang',
+        detail:
+          'Buka menu "Hutang & Piutang", klik "+ Catat Hutang / Piutang", pilih jenisnya, lalu isi nama pihak/lembaga, keperluan, total pokok, dan tanggal jatuh tempo jika ada.',
+      },
+      {
+        title: 'Catat pembayaran cicilan atau penerimaan pelunasan',
+        detail:
+          'Klik tombol "Bayar Cicilan / Pelunasan" atau "Terima Pembayaran" pada kartu catatan, masukkan nominal yang dibayar, lalu centang opsi "Sekalian catat ke Buku Kas" agar saldo rekening ikut terbarui.',
+      },
+    ],
+    tips: [
+      'Gunakan filter "Hutang Aktif" dan "Piutang Aktif" untuk memeriksa tagihan yang mendekati tenggat waktu.',
+    ],
+  },
+  {
+    id: 'assets-net-worth',
+    order: '21',
+    title: 'Memantau Aset Emas & Kekayaan Bersih Keluarga',
+    summary:
+      'Cara menggabungkan saldo kas, simpanan emas, properti, kendaraan, dan investasi dikurangi hutang menjadi satu angka Kekayaan Bersih.',
+    targetTab: 'assets',
+    targetLabel: 'Buka Aset & Kekayaan',
+    steps: [
+      {
+        title: 'Perbarui acuan harga emas per gram',
+        detail:
+          'Pada menu "Aset & Kekayaan", masukkan harga emas per gram saat ini lalu klik "Perbarui / gram". Seluruh aset emas yang dicatat dalam gram otomatis menyesuaikan nilainya.',
+      },
+      {
+        title: 'Daftarkan aset non-kas keluarga',
+        detail:
+          'Klik "+ Tambah Aset" untuk mencatat emas/logam mulia, properti, kendaraan, reksadana, atau deposito. Kekayaan Bersih di bagian atas otomatis menghitung (Kas + Aset + Piutang - Hutang).',
+      },
+    ],
+    tips: [
+      'Gunakan tombol "Hitung Zakat Mal" di banner atas untuk meninjau kewajiban zakat tahunan dari total harta bersih.',
+    ],
+  },
+  {
+    id: 'ledger-member-duplicate',
+    order: '22',
+    title: 'Rekap per Anggota & Duplikat Transaksi Cepat',
+    summary:
+      'Cara memantau pengeluaran masing-masing anggota keluarga serta menyalin transaksi berulang di Buku Kas hanya dalam satu klik.',
+    targetTab: 'ledger',
+    targetLabel: 'Buka Buku Kas',
+    steps: [
+      {
+        title: 'Filter & lihat Rekap per Anggota',
+        detail:
+          'Di menu "Buku Kas", pilih nama anggota pada kolom filter keempat atau klik tombol "Rekap per Anggota" untuk melihat total pemasukan dan pengeluaran tiap anggota keluarga.',
+      },
+      {
+        title: 'Duplikat transaksi dengan 1 klik',
+        detail:
+          'Klik ikon salin (Catat ulang) di sisi kanan baris transaksi mana saja untuk langsung membuka formulir Catat Transaksi berisi rincian serupa dengan tanggal hari ini.',
+      },
+    ],
+    tips: [
+      'Mengetuk kartu anggota di dalam panel Rekap per Anggota langsung menyaring tabel Buku Kas untuk anggota tersebut.',
+    ],
+  },
 ];
+
 

@@ -2,6 +2,8 @@ import { FAMILY_MEMBERS } from './constants';
 import {
   BillReminder,
   CategoryBudget,
+  DebtReceivableItem,
+  FamilyAssetItem,
   FamilyCollabSettings,
   FundingSource,
   SavingsGoal,
@@ -87,6 +89,8 @@ export interface FamilyExportPackage {
   goals: SavingsGoal[];
   transfers?: TransferRecord[];
   shoppingItems?: ShoppingWishlistItem[];
+  debts?: DebtReceivableItem[];
+  assets?: FamilyAssetItem[];
 }
 
 export const MULTI_ACCOUNT_FIRESTORE_RULES_SNIPPET = `// Tambahkan aturan keluarga bersama pada firestore.rules di Firebase Console:
