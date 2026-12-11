@@ -35,6 +35,18 @@ service cloud.firestore {
       return val is string && val.size() >= minLen && val.size() <= maxLen;
     }
 
+    function isValidDateStr(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidOptionalDateStr(val) {
+      return val is string && val.size() <= 10 && (val == '' || val.matches('^\\d{4}-\\d{2}-\\d{2}$'));
+    }
+
+    function isValidOptionalMonthStr(val) {
+      return val is string && val.size() <= 7 && (val == '' || val.matches('^\\d{4}-\\d{2}$'));
+    }
+
     // --- Entity Validation Blueprints ---
     function isValidUserProfile(data, userId) {
       return data.keys().hasAll(['uid', 'displayName', 'email', 'familyName', 'createdAt', 'updatedAt'])
@@ -51,6 +63,34 @@ service cloud.firestore {
         && isValidString(data.familyName, 1, 100)
         && (!('linkedSpreadsheetId' in data) || (data.linkedSpreadsheetId is string && data.linkedSpreadsheetId.size() <= 128 && (data.linkedSpreadsheetId == '' || isValidId(data.linkedSpreadsheetId))))
         && (!('linkedSpreadsheetTitle' in data) || (data.linkedSpreadsheetTitle is string && data.linkedSpreadsheetTitle.size() <= 120))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPreferences(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'goldPricePerGram', 'fxRates', 'familyCode', 'sharedOwnerUid',
+          'collabMembers', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'goldPricePerGram', 'fxRates', 'familyCode', 'sharedOwnerUid',
+          'collabMembers', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.goldPricePerGram is number
+        && data.goldPricePerGram >= 100000
+        && data.goldPricePerGram <= 100000000
+        && data.fxRates is map
+        && data.fxRates.keys().hasOnly(['USD', 'SAR', 'SGD', 'MYR', 'JPY', 'EUR', 'GBP', 'AUD'])
+        && isValidString(data.familyCode, 1, 40)
+        && data.sharedOwnerUid is string
+        && data.sharedOwnerUid.size() <= 128
+        && (data.sharedOwnerUid == '' || isValidId(data.sharedOwnerUid))
+        && data.collabMembers is list
+        && data.collabMembers.size() <= 20
+        && (data.collabMembers.size() == 0 || data.collabMembers[0] is map)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -78,7 +118,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'ownerId', 'type', 'category', 'amount', 'fundingSourceId',
           'fundingSourceName', 'description', 'transactionDate', 'memberName',
-          'createdAt', 'updatedAt'
+          'subCategory', 'tags', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.ownerId)
         && data.ownerId == request.auth.uid
@@ -92,9 +132,10 @@ service cloud.firestore {
         && (data.fundingSourceId == '' || isValidId(data.fundingSourceId))
         && isValidString(data.fundingSourceName, 1, 60)
         && isValidString(data.description, 1, 160)
-        && isValidString(data.transactionDate, 10, 10)
-        && data.transactionDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && isValidDateStr(data.transactionDate)
         && isValidString(data.memberName, 1, 60)
+        && (!('subCategory' in data) || (data.subCategory is string && data.subCategory.size() <= 60))
+        && (!('tags' in data) || (data.tags is list && data.tags.size() <= 8 && (data.tags.size() == 0 || (data.tags[0] is string && data.tags[0].size() >= 1 && data.tags[0].size() <= 30))))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -141,9 +182,366 @@ service cloud.firestore {
         && (data.fundingSourceId == '' || isValidId(data.fundingSourceId))
         && isValidString(data.fundingSourceName, 1, 60)
         && data.isActive is bool
-        && data.lastPaidMonth is string
-        && data.lastPaidMonth.size() <= 7
-        && (data.lastPaidMonth == '' || data.lastPaidMonth.matches('^\\d{4}-\\d{2}$'))
+        && isValidOptionalMonthStr(data.lastPaidMonth)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavingsGoal(data) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'category', 'targetAmount', 'savedAmount',
+          'targetDate', 'linkedSourceId', 'notes', 'createdAtStr',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'category', 'targetAmount', 'savedAmount',
+          'targetDate', 'linkedSourceId', 'notes', 'createdAtStr',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidString(data.title, 1, 100)
+        && isValidString(data.category, 1, 60)
+        && data.targetAmount is number
+        && data.targetAmount > 0
+        && data.targetAmount <= 100000000000
+        && data.savedAmount is number
+        && data.savedAmount >= 0
+        && data.savedAmount <= 100000000000
+        && isValidOptionalMonthStr(data.targetDate)
+        && data.linkedSourceId is string
+        && data.linkedSourceId.size() <= 128
+        && (data.linkedSourceId == '' || isValidId(data.linkedSourceId))
+        && isValidString(data.notes, 0, 200)
+        && isValidOptionalDateStr(data.createdAtStr)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFamilyDebt(data) {
+      return data.keys().hasAll([
+          'ownerId', 'kind', 'counterparty', 'title', 'totalAmount',
+          'paidAmount', 'dueDate', 'notes', 'payments', 'createdAtStr',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'kind', 'counterparty', 'title', 'totalAmount',
+          'paidAmount', 'dueDate', 'notes', 'payments', 'createdAtStr',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.kind in ['debt', 'receivable']
+        && isValidString(data.counterparty, 1, 80)
+        && isValidString(data.title, 1, 100)
+        && data.totalAmount is number
+        && data.totalAmount > 0
+        && data.totalAmount <= 100000000000
+        && data.paidAmount is number
+        && data.paidAmount >= 0
+        && data.paidAmount <= 100000000000
+        && isValidOptionalDateStr(data.dueDate)
+        && isValidString(data.notes, 0, 200)
+        && data.payments is list
+        && data.payments.size() <= 50
+        && (data.payments.size() == 0 || data.payments[0] is map)
+        && isValidOptionalDateStr(data.createdAtStr)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidShoppingItem(data) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'category', 'estimatedPrice', 'actualPrice',
+          'quantity', 'priority', 'checked', 'inCart', 'notes', 'createdAtStr',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'category', 'estimatedPrice', 'actualPrice',
+          'quantity', 'priority', 'checked', 'inCart', 'notes', 'createdAtStr',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidString(data.title, 1, 100)
+        && isValidString(data.category, 1, 60)
+        && data.estimatedPrice is number
+        && data.estimatedPrice >= 0
+        && data.estimatedPrice <= 100000000000
+        && data.actualPrice is number
+        && data.actualPrice >= 0
+        && data.actualPrice <= 100000000000
+        && data.quantity is int
+        && data.quantity >= 1
+        && data.quantity <= 999
+        && data.priority in ['Penting', 'Bulanan', 'Wishlist']
+        && data.checked is bool
+        && data.inCart is bool
+        && isValidString(data.notes, 0, 160)
+        && isValidOptionalDateStr(data.createdAtStr)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFamilyAsset(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'category', 'estimatedValue', 'goldGrams',
+          'notes', 'updatedAtStr', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'category', 'estimatedValue', 'goldGrams',
+          'notes', 'updatedAtStr', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidString(data.name, 1, 100)
+        && isValidString(data.category, 1, 60)
+        && data.estimatedValue is number
+        && data.estimatedValue >= 0
+        && data.estimatedValue <= 100000000000
+        && data.goldGrams is number
+        && data.goldGrams >= 0
+        && data.goldGrams <= 1000000
+        && isValidString(data.notes, 0, 200)
+        && isValidOptionalDateStr(data.updatedAtStr)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTransferItem(data) {
+      return data.keys().hasAll([
+          'ownerId', 'fromSourceId', 'fromSourceName', 'toSourceId', 'toSourceName',
+          'amount', 'transferDate', 'memberName', 'notes', 'createdAtStr',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'fromSourceId', 'fromSourceName', 'toSourceId', 'toSourceName',
+          'amount', 'transferDate', 'memberName', 'notes', 'createdAtStr',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.fromSourceId)
+        && isValidString(data.fromSourceName, 1, 60)
+        && isValidId(data.toSourceId)
+        && isValidString(data.toSourceName, 1, 60)
+        && data.amount is number
+        && data.amount > 0
+        && data.amount <= 100000000000
+        && isValidDateStr(data.transferDate)
+        && isValidString(data.memberName, 1, 60)
+        && isValidString(data.notes, 0, 160)
+        && isValidString(data.createdAtStr, 0, 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEventBudgetPlan(data) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'category', 'eventDate', 'targetBudget',
+          'notes', 'items', 'createdAtStr', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'category', 'eventDate', 'targetBudget',
+          'notes', 'items', 'createdAtStr', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidString(data.title, 1, 90)
+        && isValidString(data.category, 1, 60)
+        && isValidOptionalDateStr(data.eventDate)
+        && data.targetBudget is number
+        && data.targetBudget >= 0
+        && data.targetBudget <= 100000000000
+        && isValidString(data.notes, 0, 180)
+        && data.items is list
+        && data.items.size() <= 50
+        && (data.items.size() == 0 || data.items[0] is map)
+        && isValidString(data.createdAtStr, 0, 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWarrantyItem(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'category', 'referenceNumber', 'expiryDate',
+          'estimatedCost', 'notes', 'updatedAtStr', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'category', 'referenceNumber', 'expiryDate',
+          'estimatedCost', 'notes', 'updatedAtStr', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidString(data.name, 1, 100)
+        && isValidString(data.category, 1, 60)
+        && isValidString(data.referenceNumber, 0, 80)
+        && isValidDateStr(data.expiryDate)
+        && data.estimatedCost is number
+        && data.estimatedCost >= 0
+        && data.estimatedCost <= 100000000000
+        && isValidString(data.notes, 0, 180)
+        && isValidOptionalDateStr(data.updatedAtStr)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSinkingFund(data) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'category', 'targetAmount', 'savedAmount',
+          'monthlyAllocation', 'targetMonth', 'lastContributedMonth',
+          'notes', 'createdAtStr', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'category', 'targetAmount', 'savedAmount',
+          'monthlyAllocation', 'targetMonth', 'lastContributedMonth',
+          'notes', 'createdAtStr', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidString(data.title, 1, 100)
+        && isValidString(data.category, 1, 60)
+        && data.targetAmount is number
+        && data.targetAmount > 0
+        && data.targetAmount <= 100000000000
+        && data.savedAmount is number
+        && data.savedAmount >= 0
+        && data.savedAmount <= 100000000000
+        && data.monthlyAllocation is number
+        && data.monthlyAllocation >= 0
+        && data.monthlyAllocation <= 100000000000
+        && isValidOptionalMonthStr(data.targetMonth)
+        && isValidOptionalMonthStr(data.lastContributedMonth)
+        && isValidString(data.notes, 0, 180)
+        && isValidOptionalDateStr(data.createdAtStr)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMemberAllowance(data) {
+      return data.keys().hasAll([
+          'ownerId', 'memberName', 'weeklyLimit', 'notes', 'updatedAtStr',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'memberName', 'weeklyLimit', 'notes', 'updatedAtStr',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidString(data.memberName, 1, 60)
+        && data.weeklyLimit is number
+        && data.weeklyLimit >= 0
+        && data.weeklyLimit <= 100000000000
+        && isValidString(data.notes, 0, 160)
+        && isValidOptionalDateStr(data.updatedAtStr)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStaplePrice(data) {
+      return data.keys().hasAll([
+          'ownerId', 'itemName', 'unitLabel', 'price', 'storeName',
+          'recordedDate', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'itemName', 'unitLabel', 'price', 'storeName',
+          'recordedDate', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidString(data.itemName, 1, 80)
+        && isValidString(data.unitLabel, 1, 40)
+        && data.price is number
+        && data.price > 0
+        && data.price <= 100000000000
+        && isValidString(data.storeName, 0, 60)
+        && isValidDateStr(data.recordedDate)
+        && isValidString(data.notes, 0, 160)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFamilyChatRoom(data, roomId) {
+      return data.keys().hasAll(['roomId', 'name', 'ownerId', 'memberUids', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['roomId', 'name', 'ownerId', 'memberUids', 'createdAt', 'updatedAt'])
+        && isValidId(data.roomId)
+        && data.roomId == roomId
+        && data.roomId.size() >= 4
+        && data.roomId.size() <= 64
+        && isValidString(data.name, 1, 80)
+        && isValidId(data.ownerId)
+        && data.memberUids is list
+        && data.memberUids.size() >= 1
+        && data.memberUids.size() <= 15
+        && data.memberUids[0] is string
+        && isValidId(data.memberUids[0])
+        && data.ownerId in data.memberUids
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFamilyChatMessage(data, roomId) {
+      return data.keys().hasAll([
+          'roomId', 'senderId', 'senderName', 'text',
+          'messageType', 'sharedAmount', 'sharedCategory', 'memberUids', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'roomId', 'senderId', 'senderName', 'text',
+          'messageType', 'sharedAmount', 'sharedCategory', 'memberUids', 'createdAt'
+        ])
+        && isValidId(data.roomId)
+        && data.roomId == roomId
+        && isValidId(data.senderId)
+        && data.senderId == request.auth.uid
+        && isValidString(data.senderName, 1, 60)
+        && isValidString(data.text, 1, 800)
+        && data.messageType in ['text', 'tx_share']
+        && data.sharedAmount is number
+        && data.sharedAmount >= 0
+        && data.sharedAmount <= 100000000000
+        && data.sharedCategory is string
+        && data.sharedCategory.size() <= 60
+        && data.memberUids is list
+        && data.memberUids.size() >= 1
+        && data.memberUids.size() <= 15
+        && data.memberUids[0] is string
+        && isValidId(data.memberUids[0])
+        && request.auth.uid in data.memberUids
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSharedLedgerEntry(data, roomId) {
+      return data.keys().hasAll([
+          'roomId', 'authorId', 'authorName', 'type', 'category',
+          'amount', 'fundingSourceName', 'description', 'transactionDate',
+          'memberName', 'memberUids', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'roomId', 'authorId', 'authorName', 'type', 'category',
+          'amount', 'fundingSourceName', 'description', 'transactionDate',
+          'memberName', 'memberUids', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.roomId)
+        && data.roomId == roomId
+        && isValidId(data.authorId)
+        && data.authorId == request.auth.uid
+        && isValidString(data.authorName, 1, 60)
+        && data.type in ['income', 'expense']
+        && isValidString(data.category, 1, 60)
+        && data.amount is number
+        && data.amount > 0
+        && data.amount <= 100000000000
+        && isValidString(data.fundingSourceName, 1, 60)
+        && isValidString(data.description, 1, 160)
+        && isValidDateStr(data.transactionDate)
+        && isValidString(data.memberName, 1, 60)
+        && data.memberUids is list
+        && data.memberUids.size() >= 1
+        && data.memberUids.size() <= 15
+        && data.memberUids[0] is string
+        && isValidId(data.memberUids[0])
+        && request.auth.uid in data.memberUids
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -175,12 +573,36 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    match /userPreferences/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserPreferences(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserPreferences(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'goldPricePerGram',
+          'fxRates',
+          'familyCode',
+          'sharedOwnerUid',
+          'collabMembers',
+          'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
     match /fundingSources/{sourceId} {
-      allow get: if isSignedIn()
-        && isValidId(sourceId)
-        && existing().ownerId == request.auth.uid;
-      allow list: if isSignedIn()
-        && existing().ownerId == request.auth.uid;
+      allow get: if isSignedIn() && isValidId(sourceId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
       allow create: if isVerifiedUser()
         && isValidId(sourceId)
         && isValidFundingSource(incoming())
@@ -194,17 +616,12 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'accountType', 'initialBalance', 'updatedAt']);
-      allow delete: if isVerifiedUser()
-        && isValidId(sourceId)
-        && existing().ownerId == request.auth.uid;
+      allow delete: if isVerifiedUser() && isValidId(sourceId) && existing().ownerId == request.auth.uid;
     }
 
     match /transactions/{transactionId} {
-      allow get: if isSignedIn()
-        && isValidId(transactionId)
-        && existing().ownerId == request.auth.uid;
-      allow list: if isSignedIn()
-        && existing().ownerId == request.auth.uid;
+      allow get: if isSignedIn() && isValidId(transactionId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
       allow create: if isVerifiedUser()
         && isValidId(transactionId)
         && isValidTransaction(incoming())
@@ -226,7 +643,8 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'type', 'category', 'amount', 'fundingSourceId',
-          'fundingSourceName', 'description', 'transactionDate', 'memberName', 'updatedAt'
+          'fundingSourceName', 'description', 'transactionDate', 'memberName',
+          'subCategory', 'tags', 'updatedAt'
         ])
         && (
           incoming().fundingSourceId == ''
@@ -235,17 +653,12 @@ service cloud.firestore {
             && get(/databases/$(database)/documents/fundingSources/$(incoming().fundingSourceId)).data.ownerId == request.auth.uid
           )
         );
-      allow delete: if isVerifiedUser()
-        && isValidId(transactionId)
-        && existing().ownerId == request.auth.uid;
+      allow delete: if isVerifiedUser() && isValidId(transactionId) && existing().ownerId == request.auth.uid;
     }
 
     match /categoryBudgets/{budgetId} {
-      allow get: if isSignedIn()
-        && isValidId(budgetId)
-        && existing().ownerId == request.auth.uid;
-      allow list: if isSignedIn()
-        && existing().ownerId == request.auth.uid;
+      allow get: if isSignedIn() && isValidId(budgetId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
       allow create: if isVerifiedUser()
         && isValidId(budgetId)
         && isValidCategoryBudget(incoming())
@@ -259,17 +672,12 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['category', 'monthlyLimit', 'updatedAt']);
-      allow delete: if isVerifiedUser()
-        && isValidId(budgetId)
-        && existing().ownerId == request.auth.uid;
+      allow delete: if isVerifiedUser() && isValidId(budgetId) && existing().ownerId == request.auth.uid;
     }
 
     match /billReminders/{reminderId} {
-      allow get: if isSignedIn()
-        && isValidId(reminderId)
-        && existing().ownerId == request.auth.uid;
-      allow list: if isSignedIn()
-        && existing().ownerId == request.auth.uid;
+      allow get: if isSignedIn() && isValidId(reminderId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
       allow create: if isVerifiedUser()
         && isValidId(reminderId)
         && isValidBillReminder(incoming())
@@ -300,9 +708,365 @@ service cloud.firestore {
             && get(/databases/$(database)/documents/fundingSources/$(incoming().fundingSourceId)).data.ownerId == request.auth.uid
           )
         );
+      allow delete: if isVerifiedUser() && isValidId(reminderId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /familyGoals/{goalId} {
+      allow get: if isSignedIn() && isValidId(goalId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(goalId)
+        && isValidSavingsGoal(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(goalId)
+        && existing().ownerId == request.auth.uid
+        && isValidSavingsGoal(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'category', 'targetAmount', 'savedAmount',
+          'targetDate', 'linkedSourceId', 'notes', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(goalId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /familyDebts/{debtId} {
+      allow get: if isSignedIn() && isValidId(debtId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(debtId)
+        && isValidFamilyDebt(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(debtId)
+        && existing().ownerId == request.auth.uid
+        && isValidFamilyDebt(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'kind', 'counterparty', 'title', 'totalAmount',
+          'paidAmount', 'dueDate', 'notes', 'payments', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(debtId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /familyShopping/{itemId} {
+      allow get: if isSignedIn() && isValidId(itemId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(itemId)
+        && isValidShoppingItem(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(itemId)
+        && existing().ownerId == request.auth.uid
+        && isValidShoppingItem(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'category', 'estimatedPrice', 'actualPrice',
+          'quantity', 'priority', 'checked', 'inCart', 'notes', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(itemId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /familyAssets/{assetId} {
+      allow get: if isSignedIn() && isValidId(assetId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(assetId)
+        && isValidFamilyAsset(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(assetId)
+        && existing().ownerId == request.auth.uid
+        && isValidFamilyAsset(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'category', 'estimatedValue', 'goldGrams',
+          'notes', 'updatedAtStr', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(assetId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /familyTransfers/{transferId} {
+      allow get: if isSignedIn() && isValidId(transferId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(transferId)
+        && isValidTransferItem(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(transferId)
+        && existing().ownerId == request.auth.uid
+        && isValidTransferItem(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'fromSourceId', 'fromSourceName', 'toSourceId', 'toSourceName',
+          'amount', 'transferDate', 'memberName', 'notes', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(transferId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /familyEventBudgets/{planId} {
+      allow get: if isSignedIn() && isValidId(planId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(planId)
+        && isValidEventBudgetPlan(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(planId)
+        && existing().ownerId == request.auth.uid
+        && isValidEventBudgetPlan(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'category', 'eventDate', 'targetBudget',
+          'notes', 'items', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(planId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /familyWarranties/{warrantyId} {
+      allow get: if isSignedIn() && isValidId(warrantyId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(warrantyId)
+        && isValidWarrantyItem(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(warrantyId)
+        && existing().ownerId == request.auth.uid
+        && isValidWarrantyItem(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'category', 'referenceNumber', 'expiryDate',
+          'estimatedCost', 'notes', 'updatedAtStr', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(warrantyId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /familySinkingFunds/{fundId} {
+      allow get: if isSignedIn() && isValidId(fundId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(fundId)
+        && isValidSinkingFund(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(fundId)
+        && existing().ownerId == request.auth.uid
+        && isValidSinkingFund(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'category', 'targetAmount', 'savedAmount',
+          'monthlyAllocation', 'targetMonth', 'lastContributedMonth', 'notes', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(fundId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /familyAllowances/{allowanceId} {
+      allow get: if isSignedIn() && isValidId(allowanceId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(allowanceId)
+        && isValidMemberAllowance(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(allowanceId)
+        && existing().ownerId == request.auth.uid
+        && isValidMemberAllowance(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'memberName', 'weeklyLimit', 'notes', 'updatedAtStr', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(allowanceId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /familyStaplePrices/{priceId} {
+      allow get: if isSignedIn() && isValidId(priceId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(priceId)
+        && isValidStaplePrice(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(priceId)
+        && existing().ownerId == request.auth.uid
+        && isValidStaplePrice(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'itemName', 'unitLabel', 'price', 'storeName', 'recordedDate', 'notes', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(priceId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /familyRooms/{roomId} {
+      allow get: if isSignedIn()
+        && isValidId(roomId)
+        && request.auth.uid in existing().memberUids;
+      allow list: if isSignedIn()
+        && request.auth.uid in existing().memberUids;
+      allow create: if isVerifiedUser()
+        && isValidId(roomId)
+        && isValidFamilyChatRoom(incoming(), roomId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().memberUids.size() == 1
+        && incoming().memberUids[0] == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(roomId)
+        && isValidFamilyChatRoom(incoming(), roomId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().roomId == existing().roomId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            request.auth.uid != existing().ownerId
+            && !(request.auth.uid in existing().memberUids)
+            && incoming().name == existing().name
+            && incoming().memberUids.size() == existing().memberUids.size() + 1
+            && incoming().memberUids.hasAll(existing().memberUids)
+            && request.auth.uid in incoming().memberUids
+            && incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt'])
+          )
+          || (
+            request.auth.uid != existing().ownerId
+            && request.auth.uid in existing().memberUids
+            && incoming().name == existing().name
+            && incoming().memberUids.size() == existing().memberUids.size() - 1
+            && existing().memberUids.hasAll(incoming().memberUids)
+            && !(request.auth.uid in incoming().memberUids)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt'])
+          )
+          || (
+            existing().ownerId == request.auth.uid
+            && incoming().memberUids == existing().memberUids
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'updatedAt'])
+          )
+        );
       allow delete: if isVerifiedUser()
-        && isValidId(reminderId)
+        && isValidId(roomId)
         && existing().ownerId == request.auth.uid;
+
+      match /messages/{messageId} {
+        allow get: if isSignedIn()
+          && isValidId(roomId)
+          && isValidId(messageId)
+          && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn()
+          && request.auth.uid in existing().memberUids;
+        allow create: if isVerifiedUser()
+          && isValidId(roomId)
+          && isValidId(messageId)
+          && isValidFamilyChatMessage(incoming(), roomId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/familyRooms/$(roomId))
+          && request.auth.uid in get(/databases/$(database)/documents/familyRooms/$(roomId)).data.memberUids
+          && incoming().memberUids == get(/databases/$(database)/documents/familyRooms/$(roomId)).data.memberUids;
+        allow update: if isVerifiedUser()
+          && isValidId(roomId)
+          && isValidId(messageId)
+          && isValidFamilyChatMessage(incoming(), roomId)
+          && existing().senderId == request.auth.uid
+          && incoming().roomId == existing().roomId
+          && incoming().senderId == existing().senderId
+          && incoming().senderName == existing().senderName
+          && incoming().text == existing().text
+          && incoming().messageType == existing().messageType
+          && incoming().sharedAmount == existing().sharedAmount
+          && incoming().sharedCategory == existing().sharedCategory
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['memberUids'])
+          && exists(/databases/$(database)/documents/familyRooms/$(roomId))
+          && request.auth.uid in get(/databases/$(database)/documents/familyRooms/$(roomId)).data.memberUids
+          && incoming().memberUids == get(/databases/$(database)/documents/familyRooms/$(roomId)).data.memberUids;
+        allow delete: if isVerifiedUser()
+          && isValidId(roomId)
+          && isValidId(messageId)
+          && (
+            existing().senderId == request.auth.uid
+            || (
+              exists(/databases/$(database)/documents/familyRooms/$(roomId))
+              && get(/databases/$(database)/documents/familyRooms/$(roomId)).data.ownerId == request.auth.uid
+            )
+          );
+      }
+
+      match /ledger/{entryId} {
+        allow get: if isSignedIn()
+          && isValidId(roomId)
+          && isValidId(entryId)
+          && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn()
+          && request.auth.uid in existing().memberUids;
+        allow create: if isVerifiedUser()
+          && isValidId(roomId)
+          && isValidId(entryId)
+          && isValidSharedLedgerEntry(incoming(), roomId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/familyRooms/$(roomId))
+          && request.auth.uid in get(/databases/$(database)/documents/familyRooms/$(roomId)).data.memberUids
+          && incoming().memberUids == get(/databases/$(database)/documents/familyRooms/$(roomId)).data.memberUids;
+        allow update: if isVerifiedUser()
+          && isValidId(roomId)
+          && isValidId(entryId)
+          && isValidSharedLedgerEntry(incoming(), roomId)
+          && existing().authorId == request.auth.uid
+          && incoming().roomId == existing().roomId
+          && incoming().authorId == existing().authorId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'type', 'category', 'amount', 'fundingSourceName',
+            'description', 'transactionDate', 'memberName',
+            'authorName', 'memberUids', 'updatedAt'
+          ])
+          && exists(/databases/$(database)/documents/familyRooms/$(roomId))
+          && request.auth.uid in get(/databases/$(database)/documents/familyRooms/$(roomId)).data.memberUids
+          && incoming().memberUids == get(/databases/$(database)/documents/familyRooms/$(roomId)).data.memberUids;
+        allow delete: if isVerifiedUser()
+          && isValidId(roomId)
+          && isValidId(entryId)
+          && (
+            existing().authorId == request.auth.uid
+            || (
+              exists(/databases/$(database)/documents/familyRooms/$(roomId))
+              && get(/databases/$(database)/documents/familyRooms/$(roomId)).data.ownerId == request.auth.uid
+            )
+          );
+      }
     }
   }
 }

@@ -1,20 +1,56 @@
 import { FormEvent, useMemo, useState } from 'react';
-import { BarChart3, Download, Loader2, Printer, Send, Sparkles } from 'lucide-react';
+import {
+  ArrowRight,
+  BarChart3,
+  Check,
+  Copy,
+  Download,
+  FileText,
+  Loader2,
+  MessageCircle,
+  Printer,
+  Send,
+  Sparkles,
+  TrendingUp,
+} from 'lucide-react';
 import { auth } from '../lib/firebase';
 import {
   EXPENSE_CATEGORIES,
+  EXPENSE_CATEGORY_COLORS,
   formatMonthLabel,
   formatRupiah,
   shiftMonthKey,
 } from '../lib/constants';
 import { computeFundingSourceStats } from '../lib/transfersStorage';
 import {
+  ActiveTab,
   CategoryBudget,
   FundingSource,
   SavingsGoal,
   TransactionItem,
   TransferRecord,
 } from '../types/finance';
+import { CashflowBarTrendChart } from './CashflowBarTrendChart';
+
+const FALLBACK_TREND_COLORS = [
+  '#0F766E',
+  '#0369A1',
+  '#B45309',
+  '#4338CA',
+  '#BE123C',
+  '#15803D',
+  '#475569',
+];
+
+function formatCompactRupiahAxis(val: number): string {
+  if (val >= 1_000_000_000) return `${(val / 1_000_000_000).toFixed(1)}M`;
+  if (val >= 1_000_000) {
+    const jt = val / 1_000_000;
+    return `${jt >= 10 ? Math.round(jt) : jt.toFixed(1)}Jt`;
+  }
+  if (val >= 1_000) return `${Math.round(val / 1_000)}rb`;
+  return String(Math.round(val));
+}
 
 interface ReportsViewProps {
   appName: string;
@@ -25,6 +61,8 @@ interface ReportsViewProps {
   budgets?: CategoryBudget[];
   goals?: SavingsGoal[];
   transfers?: TransferRecord[];
+  onNavigateTab?: (tab: ActiveTab) => void;
+  onOpenMonthlyPdfReport?: () => void;
 }
 
 interface AiInsightResult {
@@ -43,6 +81,8 @@ export function ReportsView({
   budgets = [],
   goals = [],
   transfers = [],
+  onNavigateTab,
+  onOpenMonthlyPdfReport,
 }: ReportsViewProps) {
   const [rangeMonths, setRangeMonths] = useState<6 | 12>(6);
   const [selectedYear, setSelectedYear] = useState<string>(() => monthKey.slice(0, 4));
@@ -50,6 +90,10 @@ export function ReportsView({
   const [aiLoading, setAiLoading] = useState(false);
   const [aiResult, setAiResult] = useState<AiInsightResult | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
+  const [copiedSummary, setCopiedSummary] = useState(false);
+  const [showWaPreview, setShowWaPreview] = useState(false);
+  const [customTrendCats, setCustomTrendCats] = useState<string[] | null>(null);
+  const [inspectedMonthIdx, setInspectedMonthIdx] = useState<number | null>(null);
 
   const availableYears = useMemo(() => {
     const yearSet = new Set<string>([monthKey.slice(0, 4)]);
@@ -92,14 +136,6 @@ export function ReportsView({
     });
   }, [monthKey, rangeMonths, transactions]);
 
-  const maxBarValue = useMemo(() => {
-    const maxVal = monthSeries.reduce(
-      (acc, m) => Math.max(acc, m.income, m.expense),
-      0,
-    );
-    return maxVal > 0 ? maxVal : 1;
-  }, [monthSeries]);
-
   const totalIncomeRange = monthSeries.reduce((s, m) => s + m.income, 0);
   const totalExpenseRange = monthSeries.reduce((s, m) => s + m.expense, 0);
   const netRange = totalIncomeRange - totalExpenseRange;
@@ -114,19 +150,110 @@ export function ReportsView({
     const rangeTx = transactions.filter(
       (t) => t.type === 'expense' && monthSet.has(t.transactionDate.slice(0, 7)),
     );
-    return EXPENSE_CATEGORIES.map((cat) => {
-      const total = rangeTx
-        .filter((t) => t.category === cat)
-        .reduce((s, t) => s + t.amount, 0);
-      return {
-        category: cat,
-        total,
-        share: totalExpenseRange > 0 ? (total / totalExpenseRange) * 100 : 0,
-      };
-    })
+    const catSet = new Set<string>([...EXPENSE_CATEGORIES]);
+    rangeTx.forEach((t) => {
+      if (t.category) catSet.add(t.category);
+    });
+    return Array.from(catSet)
+      .map((cat) => {
+        const total = rangeTx
+          .filter((t) => t.category === cat)
+          .reduce((s, t) => s + t.amount, 0);
+        return {
+          category: cat,
+          total,
+          share: totalExpenseRange > 0 ? (total / totalExpenseRange) * 100 : 0,
+        };
+      })
       .filter((c) => c.total > 0)
       .sort((a, b) => b.total - a.total);
   }, [monthSeries, transactions, totalExpenseRange]);
+
+  const categoryTrendSeries = useMemo(() => {
+    const monthKeys = monthSeries.map((m) => m.monthKey);
+    return topCategories.map((catItem, idx) => {
+      const values = monthKeys.map((mk) =>
+        transactions
+          .filter(
+            (t) =>
+              t.type === 'expense' &&
+              t.category === catItem.category &&
+              t.transactionDate.startsWith(mk),
+          )
+          .reduce((s, t) => s + t.amount, 0),
+      );
+      const nonZeroCount = values.filter((v) => v > 0).length;
+      const avgMonthly = values.length > 0 ? catItem.total / values.length : 0;
+      const peakVal = Math.max(...values, 0);
+      const peakIdx = values.indexOf(peakVal);
+      const peakLabel = peakIdx >= 0 ? monthSeries[peakIdx]?.shortLabel || '' : '';
+      const lastVal = values[values.length - 1] ?? 0;
+      const prevVal = values.length >= 2 ? values[values.length - 2] : 0;
+      const momDeltaPct =
+        prevVal > 0 ? ((lastVal - prevVal) / prevVal) * 100 : lastVal > 0 ? 100 : 0;
+
+      return {
+        category: catItem.category,
+        color:
+          EXPENSE_CATEGORY_COLORS[catItem.category] ||
+          FALLBACK_TREND_COLORS[idx % FALLBACK_TREND_COLORS.length],
+        total: catItem.total,
+        values,
+        nonZeroCount,
+        avgMonthly,
+        peakVal,
+        peakLabel,
+        lastVal,
+        momDeltaPct,
+      };
+    });
+  }, [monthSeries, topCategories, transactions]);
+
+  const selectedTrendCats = useMemo(() => {
+    const validNames = new Set(categoryTrendSeries.map((c) => c.category));
+    if (customTrendCats !== null) {
+      const filtered = customTrendCats.filter((c) => validNames.has(c)).slice(0, 5);
+      if (filtered.length > 0) return filtered;
+    }
+    return categoryTrendSeries.slice(0, 4).map((c) => c.category);
+  }, [categoryTrendSeries, customTrendCats]);
+
+  const activeTrendSeries = useMemo(
+    () => categoryTrendSeries.filter((c) => selectedTrendCats.includes(c.category)),
+    [categoryTrendSeries, selectedTrendCats],
+  );
+
+  const maxTrendValue = useMemo(() => {
+    let maxVal = 0;
+    for (const s of activeTrendSeries) {
+      for (const v of s.values) {
+        if (v > maxVal) maxVal = v;
+      }
+    }
+    return maxVal > 0 ? maxVal : 1;
+  }, [activeTrendSeries]);
+
+  const safeInspectedIdx =
+    inspectedMonthIdx !== null && inspectedMonthIdx >= 0 && inspectedMonthIdx < monthSeries.length
+      ? inspectedMonthIdx
+      : monthSeries.length - 1;
+
+  function toggleTrendCategory(cat: string) {
+    setCustomTrendCats((prev) => {
+      const current =
+        prev !== null
+          ? prev.filter((c) => categoryTrendSeries.some((s) => s.category === c))
+          : categoryTrendSeries.slice(0, 4).map((c) => c.category);
+      if (current.includes(cat)) {
+        if (current.length <= 1) return current;
+        return current.filter((c) => c !== cat);
+      }
+      if (current.length >= 5) {
+        return [...current.slice(1), cat];
+      }
+      return [...current, cat];
+    });
+  }
 
   const totalBalanceNow = useMemo(() => {
     return fundingSources.reduce(
@@ -268,6 +395,63 @@ export function ReportsView({
     window.print();
   }
 
+  const currentMonthReport = useMemo(() => {
+    const txs = transactions.filter((t) => t.transactionDate.startsWith(monthKey));
+    const income = txs.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0);
+    const expense = txs.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+    const net = income - expense;
+    const rate = income > 0 ? (net / income) * 100 : 0;
+    const topCats = EXPENSE_CATEGORIES.map((cat) => ({
+      category: cat,
+      total: txs
+        .filter((t) => t.type === 'expense' && t.category === cat)
+        .reduce((s, t) => s + t.amount, 0),
+    }))
+      .filter((c) => c.total > 0)
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 3);
+
+    return { income, expense, net, rate, count: txs.length, topCats };
+  }, [monthKey, transactions]);
+
+  const waSummaryText = useMemo(() => {
+    const lines: string[] = [
+      `*RINGKASAN KEUANGAN · ${appName.toUpperCase()}*`,
+      `Keluarga: ${familyName}`,
+      `Periode: ${formatMonthLabel(monthKey)} (${currentMonthReport.count} transaksi)`,
+      '',
+      `*Pemasukan:* ${formatRupiah(currentMonthReport.income)}`,
+      `*Pengeluaran:* ${formatRupiah(currentMonthReport.expense)}`,
+      `*Arus Kas Bersih:* ${formatRupiah(currentMonthReport.net)} (${currentMonthReport.rate.toFixed(1)}%)`,
+      `*Total Saldo Rekening:* ${formatRupiah(totalBalanceNow)}`,
+    ];
+
+    if (currentMonthReport.topCats.length > 0) {
+      lines.push('', '*3 Pos Pengeluaran Terbesar:*');
+      currentMonthReport.topCats.forEach((c, idx) => {
+        lines.push(`${idx + 1}. ${c.category}: ${formatRupiah(c.total)}`);
+      });
+    }
+
+    if (aiResult?.headline) {
+      lines.push('', `*Catatan AI:* ${aiResult.headline}`);
+    }
+
+    lines.push('', `_Dikirim dari ${appName}_`);
+    return lines.join('\n');
+  }, [aiResult, appName, currentMonthReport, familyName, monthKey, totalBalanceNow]);
+
+  async function handleCopySummary() {
+    try {
+      await navigator.clipboard.writeText(waSummaryText);
+      setCopiedSummary(true);
+      setTimeout(() => setCopiedSummary(false), 2200);
+    } catch {
+      // fallback: open preview card so user can select manually
+      setShowWaPreview(true);
+    }
+  }
+
   async function requestAiInsight(customQuestion?: string) {
     const token = await auth.currentUser?.getIdToken();
     if (!token) {
@@ -375,16 +559,88 @@ export function ReportsView({
             ))}
           </div>
 
+          <a
+            href={`https://wa.me/?text=${encodeURIComponent(waSummaryText)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-2 px-3.5 py-2.5 min-h-[42px] text-xs font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800/60 hover:opacity-90 rounded-lg transition-opacity whitespace-nowrap"
+          >
+            <MessageCircle className="w-4 h-4 shrink-0" />
+            <span>Kirim ke WhatsApp</span>
+          </a>
+
+          <button
+            type="button"
+            onClick={() => void handleCopySummary()}
+            className="inline-flex items-center gap-1.5 px-3 py-2.5 min-h-[42px] text-xs font-medium text-ink bg-surface border border-line hover:bg-surface-hover rounded-lg transition-colors whitespace-nowrap"
+          >
+            {copiedSummary ? (
+              <>
+                <Check className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Tersalin</span>
+              </>
+            ) : (
+              <>
+                <Copy className="w-3.5 h-3.5" />
+                <span>Salin Ringkasan</span>
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowWaPreview((prev) => !prev)}
+            className="px-3 py-2.5 min-h-[42px] text-xs font-medium text-ink-muted hover:text-ink border border-line rounded-lg transition-colors whitespace-nowrap"
+          >
+            {showWaPreview ? 'Tutup Struk WA' : 'Preview Kartu'}
+          </button>
+
+          {onOpenMonthlyPdfReport && (
+            <button
+              type="button"
+              onClick={onOpenMonthlyPdfReport}
+              className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[42px] text-xs font-semibold text-white bg-brand hover:bg-brand-hover rounded-lg transition-colors whitespace-nowrap"
+            >
+              <FileText className="w-4 h-4 shrink-0" />
+              <span>Laporan Bulanan PDF (TTD)</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={handlePrintPdf}
-            className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[42px] text-xs font-semibold text-white bg-brand hover:bg-brand-hover rounded-lg transition-colors whitespace-nowrap"
+            className={`inline-flex items-center gap-2 px-4 py-2.5 min-h-[42px] text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+              onOpenMonthlyPdfReport
+                ? 'text-ink bg-surface border border-line hover:bg-surface-hover'
+                : 'text-white bg-brand hover:bg-brand-hover'
+            }`}
           >
             <Printer className="w-4 h-4" />
-            <span>Cetak / Simpan PDF</span>
+            <span>Cetak Tren {rangeMonths} Bln</span>
           </button>
         </div>
       </section>
+
+      {showWaPreview && (
+        <section className="bg-surface border border-line rounded-xl p-4 sm:p-5 space-y-2.5 print:hidden">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-xs font-semibold text-ink">
+              Format Kartu Ringkasan Bulanan ({formatMonthLabel(monthKey)})
+            </h3>
+            <a
+              href={`https://wa.me/?text=${encodeURIComponent(waSummaryText)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-xs font-semibold text-brand-ink hover:underline whitespace-nowrap"
+            >
+              Buka WhatsApp Sekarang
+            </a>
+          </div>
+          <pre className="p-3.5 rounded-lg bg-surface-hover border border-line-subtle text-xs font-mono text-ink whitespace-pre-wrap leading-relaxed select-all">
+            {waSummaryText}
+          </pre>
+        </section>
+      )}
 
       {/* AI Financial Insights & Q&A */}
       <section className="bg-surface border border-line rounded-xl p-5 sm:p-6 space-y-4 print:hidden">
@@ -545,43 +801,36 @@ export function ReportsView({
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line-subtle pb-4">
           <div>
             <h3 className="text-base font-semibold text-ink">
-              Perbandingan Arus Kas Bulanan
+              Perbandingan Arus Kas Bulanan ({rangeMonths} Bulan)
             </h3>
             <p className="text-xs text-ink-subtle mt-0.5">
-              Hijau = Pemasukan · Merah = Pengeluaran (Saldo Total saat ini: {formatRupiah(totalBalanceNow)})
+              Saldo total saat ini: {formatRupiah(totalBalanceNow)} · Ketuk batang bulan untuk rincian pemasukan &amp; pengeluaran
             </p>
+          </div>
+          <div className="flex items-center gap-4 text-xs text-ink-subtle shrink-0">
+            <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+              <span
+                className="w-2.5 h-2.5 rounded-xs bg-emerald-600 dark:bg-emerald-500 shrink-0"
+                aria-hidden="true"
+              />
+              <span>Pemasukan</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+              <span
+                className="w-2.5 h-2.5 rounded-xs bg-red-500 dark:bg-red-400 shrink-0"
+                aria-hidden="true"
+              />
+              <span>Pengeluaran</span>
+            </span>
           </div>
         </div>
 
-        <div className="overflow-x-auto">
-          <div className="min-w-[540px] flex items-end justify-between gap-2 sm:gap-3 h-56 pt-4 px-1 border-b border-line">
-            {monthSeries.map((m) => {
-              const incHeight = m.income > 0 ? Math.max((m.income / maxBarValue) * 100, 4) : 2;
-              const expHeight = m.expense > 0 ? Math.max((m.expense / maxBarValue) * 100, 4) : 2;
-              return (
-                <div
-                  key={m.monthKey}
-                  className="flex-1 flex flex-col items-center justify-end gap-2 h-full group"
-                  title={`${m.label} — Masuk: ${formatRupiah(m.income)} | Keluar: ${formatRupiah(m.expense)}`}
-                >
-                  <div className="w-full flex items-end justify-center gap-1 h-44">
-                    <div
-                      className="w-3 sm:w-4 bg-emerald-600 dark:bg-emerald-500 rounded-t transition-all"
-                      style={{ height: `${incHeight}%` }}
-                    />
-                    <div
-                      className="w-3 sm:w-4 bg-red-500 dark:bg-red-400 rounded-t transition-all"
-                      style={{ height: `${expHeight}%` }}
-                    />
-                  </div>
-                  <span className="text-[11px] font-mono tabular-nums text-ink-subtle pb-2 whitespace-nowrap">
-                    {m.shortLabel}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        <CashflowBarTrendChart
+          embedded
+          monthKey={monthKey}
+          transactions={transactions}
+          rangeMonths={rangeMonths}
+        />
 
         {/* Monthly Breakdown Table */}
         <div className="overflow-x-auto">
@@ -618,6 +867,296 @@ export function ReportsView({
             </tbody>
           </table>
         </div>
+      </section>
+
+      {/* Multi-Category 6/12-Month Trend Comparison Chart */}
+      <section className="bg-surface border border-line rounded-xl p-5 sm:p-6 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-line-subtle pb-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <TrendingUp className="w-4 h-4 text-brand shrink-0" />
+              <h3 className="text-base font-semibold text-ink">
+                Grafik Tren Kategori Lintas {rangeMonths} Bulan
+              </h3>
+            </div>
+            <p className="text-xs text-ink-subtle">
+              Pilih hingga 5 kategori untuk membandingkan pola kenaikan/penurunan belanja antarbulan.
+            </p>
+          </div>
+
+          {onNavigateTab && (
+            <button
+              type="button"
+              onClick={() => onNavigateTab('goals')}
+              className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[38px] text-xs font-medium text-brand-ink bg-brand-soft hover:opacity-90 rounded-lg transition-opacity whitespace-nowrap print:hidden"
+            >
+              <span>Simulasi Pendidikan &amp; Darurat</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+
+        {categoryTrendSeries.length === 0 ? (
+          <p className="text-xs text-ink-subtle py-4">
+            Belum ada catatan pengeluaran pada rentang {rangeMonths} bulan terakhir untuk dibuat grafik tren kategori.
+          </p>
+        ) : (
+          <>
+            {/* Interactive Category Toggles (max 5 active) */}
+            <div className="flex flex-wrap gap-2 print:hidden">
+              {categoryTrendSeries.map((catSeries) => {
+                const active = selectedTrendCats.includes(catSeries.category);
+                return (
+                  <button
+                    key={catSeries.category}
+                    type="button"
+                    onClick={() => toggleTrendCategory(catSeries.category)}
+                    aria-pressed={active}
+                    className={`inline-flex items-center gap-2 px-3 py-1.5 min-h-[34px] text-xs font-medium rounded-lg border transition-colors ${
+                      active
+                        ? 'border-brand/40 bg-brand-soft text-brand-ink'
+                        : 'border-line bg-surface text-ink-muted hover:text-ink hover:bg-surface-hover'
+                    }`}
+                  >
+                    <span
+                      className="w-2.5 h-2.5 rounded-full shrink-0"
+                      style={{ backgroundColor: catSeries.color }}
+                    />
+                    <span className="truncate max-w-[160px]">{catSeries.category}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Interactive SVG Line Chart */}
+            {(() => {
+              const svgW = 760;
+              const svgH = 240;
+              const padL = 56;
+              const padR = 20;
+              const padT = 18;
+              const padB = 34;
+              const plotW = svgW - padL - padR;
+              const plotH = svgH - padT - padB;
+              const stepCount = Math.max(1, monthSeries.length - 1);
+              const xAt = (idx: number) =>
+                monthSeries.length === 1 ? padL + plotW / 2 : padL + (idx / stepCount) * plotW;
+              const yAt = (val: number) => padT + plotH - (val / maxTrendValue) * plotH;
+              const ticks = [0, 0.25, 0.5, 0.75, 1];
+              const colHalf = monthSeries.length > 1 ? plotW / (monthSeries.length * 2) : plotW / 2;
+
+              return (
+                <div className="space-y-3">
+                  <div className="overflow-x-auto">
+                    <div className="min-w-[540px]">
+                      <svg
+                        viewBox={`0 0 ${svgW} ${svgH}`}
+                        className="w-full h-56 sm:h-64 select-none"
+                        role="img"
+                        aria-label={`Grafik tren kategori pengeluaran ${rangeMonths} bulan`}
+                      >
+                        {/* Gridlines & Y-Axis Ticks */}
+                        {ticks.map((ratio) => {
+                          const y = padT + plotH * (1 - ratio);
+                          const val = maxTrendValue * ratio;
+                          return (
+                            <g key={ratio}>
+                              <line
+                                x1={padL}
+                                x2={svgW - padR}
+                                y1={y}
+                                y2={y}
+                                stroke="currentColor"
+                                className="text-line-subtle"
+                                strokeDasharray={ratio === 0 ? undefined : '3 3'}
+                                strokeWidth={1}
+                              />
+                              <text
+                                x={padL - 8}
+                                y={y + 3.5}
+                                textAnchor="end"
+                                className="fill-ink-subtle text-[10px] font-mono"
+                              >
+                                {ratio === 0 ? '0' : formatCompactRupiahAxis(val)}
+                              </text>
+                            </g>
+                          );
+                        })}
+
+                        {/* Vertical Inspection Guide Line */}
+                        {monthSeries[safeInspectedIdx] && (
+                          <line
+                            x1={xAt(safeInspectedIdx)}
+                            x2={xAt(safeInspectedIdx)}
+                            y1={padT}
+                            y2={padT + plotH}
+                            stroke="currentColor"
+                            className="text-brand/40"
+                            strokeDasharray="4 3"
+                            strokeWidth={1.5}
+                          />
+                        )}
+
+                        {/* Category Polylines & Points */}
+                        {activeTrendSeries.map((series) => {
+                          const points = series.values.map((v, i) => ({
+                            x: xAt(i),
+                            y: yAt(v),
+                            v,
+                          }));
+                          const d = points
+                            .map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`)
+                            .join(' ');
+                          return (
+                            <g key={series.category}>
+                              <path
+                                d={d}
+                                fill="none"
+                                stroke={series.color}
+                                strokeWidth={2.5}
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                              />
+                              {points.map((pt, idx) => {
+                                const isInspected = idx === safeInspectedIdx;
+                                return (
+                                  <circle
+                                    key={`${series.category}-${idx}`}
+                                    cx={pt.x}
+                                    cy={pt.y}
+                                    r={isInspected ? 5 : 3}
+                                    fill={isInspected ? series.color : 'var(--color-surface, #ffffff)'}
+                                    stroke={series.color}
+                                    strokeWidth={2}
+                                  />
+                                );
+                              })}
+                            </g>
+                          );
+                        })}
+
+                        {/* X-Axis Labels */}
+                        {monthSeries.map((m, idx) => {
+                          const isSelected = idx === safeInspectedIdx;
+                          return (
+                            <text
+                              key={m.monthKey}
+                              x={xAt(idx)}
+                              y={svgH - 10}
+                              textAnchor="middle"
+                              className={`text-[10px] font-mono ${
+                                isSelected ? 'fill-brand-ink font-semibold' : 'fill-ink-subtle'
+                              }`}
+                            >
+                              {m.shortLabel}
+                            </text>
+                          );
+                        })}
+
+                        {/* Interactive Month Hit Targets */}
+                        {monthSeries.map((m, idx) => {
+                          const cx = xAt(idx);
+                          return (
+                            <rect
+                              key={`hit-${m.monthKey}`}
+                              x={Math.max(padL, cx - colHalf)}
+                              y={padT}
+                              width={colHalf * 2}
+                              height={plotH + padB}
+                              fill="transparent"
+                              className="cursor-pointer"
+                              onMouseEnter={() => setInspectedMonthIdx(idx)}
+                              onClick={() => setInspectedMonthIdx(idx)}
+                            />
+                          );
+                        })}
+                      </svg>
+                    </div>
+                  </div>
+
+                  {/* Inspected Month Breakdown Bar */}
+                  {monthSeries[safeInspectedIdx] && (
+                    <div className="bg-surface-hover border border-line-subtle rounded-lg px-4 py-3 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="font-semibold text-ink">
+                          Rincian Bulan: {monthSeries[safeInspectedIdx].label}
+                        </span>
+                        <span className="text-[11px] text-ink-subtle">
+                          Arahkan kursor atau ketuk kolom bulan pada grafik untuk memeriksa bulan lain
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs">
+                        {activeTrendSeries.map((series) => (
+                          <div key={series.category} className="inline-flex items-center gap-2">
+                            <span
+                              className="w-2 h-2 rounded-full shrink-0"
+                              style={{ backgroundColor: series.color }}
+                            />
+                            <span className="text-ink-muted">{series.category}:</span>
+                            <span className="font-mono font-semibold tabular-nums text-ink">
+                              {formatRupiah(series.values[safeInspectedIdx] || 0)}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Per-Category Trend Metrics */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    {activeTrendSeries.map((series) => {
+                      const momPositive = series.momDeltaPct > 5;
+                      const momNegative = series.momDeltaPct < -5;
+                      return (
+                        <div
+                          key={`stat-${series.category}`}
+                          className="p-3.5 rounded-lg bg-surface-hover border border-line-subtle space-y-1.5"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              className="w-2.5 h-2.5 rounded-full shrink-0"
+                              style={{ backgroundColor: series.color }}
+                            />
+                            <span className="text-xs font-semibold text-ink truncate">
+                              {series.category}
+                            </span>
+                          </div>
+                          <div className="flex items-baseline justify-between gap-2 text-xs">
+                            <span className="text-ink-subtle">Rata-rata/bln</span>
+                            <span className="font-mono font-semibold tabular-nums text-ink">
+                              {formatRupiah(series.avgMonthly)}
+                            </span>
+                          </div>
+                          <div className="flex items-baseline justify-between gap-2 text-xs">
+                            <span className="text-ink-subtle">Puncak ({series.peakLabel})</span>
+                            <span className="font-mono tabular-nums text-ink">
+                              {formatRupiah(series.peakVal)}
+                            </span>
+                          </div>
+                          <div className="flex items-baseline justify-between gap-2 text-xs">
+                            <span className="text-ink-subtle">Bulan Terakhir</span>
+                            <span
+                              className={`font-mono font-medium tabular-nums ${
+                                momPositive
+                                  ? 'text-red-600 dark:text-red-400'
+                                  : momNegative
+                                    ? 'text-emerald-700 dark:text-emerald-400'
+                                    : 'text-ink-muted'
+                              }`}
+                            >
+                              {series.momDeltaPct >= 0 ? '+' : ''}
+                              {series.momDeltaPct.toFixed(0)}%
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
+          </>
+        )}
       </section>
 
       {/* Top Expense Categories in Range */}

@@ -30,6 +30,8 @@ export interface TransactionItem {
   ownerId: string;
   type: TransactionType;
   category: string;
+  subCategory?: string;
+  tags?: string[];
   amount: number;
   fundingSourceId: string;
   fundingSourceName: string;
@@ -63,6 +65,7 @@ export type ActiveTab =
   | 'zakat'
   | 'sheets'
   | 'collab'
+  | 'chat'
   | 'media'
   | 'guide'
   | 'changelog';
@@ -252,9 +255,11 @@ export interface ShoppingWishlistItem {
   title: string;
   category: string;
   estimatedPrice: number;
+  actualPrice?: number;
   quantity: number;
   priority: ShoppingPriority;
   checked: boolean;
+  inCart?: boolean;
   notes: string;
   createdAt: string;
 }
@@ -297,4 +302,141 @@ export interface FamilyAssetItem {
   notes: string;
   updatedAt: string; // YYYY-MM-DD
 }
+
+export type SinkingFundCategory =
+  | 'Pajak & Legal'
+  | 'Ibadah & Qurban'
+  | 'Kendaraan'
+  | 'Pendidikan'
+  | 'Rumah & Renovasi'
+  | 'Kesehatan'
+  | 'Lainnya';
+
+export interface SinkingFundEnvelope {
+  id: string;
+  title: string;
+  category: SinkingFundCategory;
+  targetAmount: number;
+  savedAmount: number;
+  monthlyAllocation: number;
+  targetMonth: string; // YYYY-MM or ''
+  lastContributedMonth: string; // YYYY-MM or ''
+  notes: string;
+  createdAt: string; // YYYY-MM-DD
+}
+
+export interface MemberAllowance {
+  id: string;
+  memberName: string;
+  weeklyLimit: number;
+  notes: string;
+  updatedAt: string; // YYYY-MM-DD
+}
+
+export interface StaplePriceRecord {
+  id: string;
+  itemName: string;
+  unitLabel: string;
+  price: number;
+  storeName: string;
+  recordedDate: string; // YYYY-MM-DD
+  notes: string;
+}
+
+export type ChatMessageType = 'text' | 'tx_share';
+
+export interface FamilyChatRoom {
+  id: string;
+  roomId: string;
+  name: string;
+  ownerId: string;
+  memberUids: string[];
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface FamilyChatMessage {
+  id: string;
+  roomId: string;
+  senderId: string;
+  senderName: string;
+  text: string;
+  messageType: ChatMessageType;
+  sharedAmount: number;
+  sharedCategory: string;
+  memberUids: string[];
+  createdAt?: Timestamp;
+}
+
+export interface ChatPresenceUser {
+  uid: string;
+  displayName: string;
+}
+
+export interface SharedLedgerEntry {
+  id: string;
+  roomId: string;
+  authorId: string;
+  authorName: string;
+  type: TransactionType;
+  category: string;
+  amount: number;
+  fundingSourceName: string;
+  description: string;
+  transactionDate: string; // YYYY-MM-DD
+  memberName: string;
+  memberUids: string[];
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface ArisanParticipant {
+  id: string;
+  name: string;
+  paidCurrentRound: boolean;
+  hasWon: boolean;
+}
+
+export interface ArisanGroup {
+  id: string;
+  title: string;
+  amountPerMember: number;
+  roundNumber: number;
+  dueDay: number;
+  participants: ArisanParticipant[];
+  notes: string;
+  createdAt: string;
+}
+
+export interface RecurringRule {
+  id: string;
+  title: string;
+  type: TransactionType;
+  category: string;
+  subCategory?: string;
+  tags?: string[];
+  amount: number;
+  fundingSourceId: string;
+  fundingSourceName: string;
+  memberName: string;
+  dayOfMonth: number; // 1-31
+  isActive: boolean;
+  lastPostedMonth: string; // YYYY-MM or ''
+  lastPostedDate?: string; // YYYY-MM-DD or ''
+  createdAt: string;
+}
+
+export interface SmartImportRule {
+  id: string;
+  keyword: string;
+  matchMode: 'contains' | 'startsWith';
+  type: TransactionType;
+  category: string;
+  subCategory: string;
+  tags: string[];
+  isActive: boolean;
+  isBuiltin?: boolean;
+}
+
+
 

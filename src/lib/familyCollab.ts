@@ -77,7 +77,10 @@ export interface FamilyExportPackage {
     Pick<
       TransactionItem,
       'type' | 'category' | 'amount' | 'fundingSourceName' | 'description' | 'transactionDate' | 'memberName'
-    >
+    > & {
+      subCategory?: string;
+      tags?: string[];
+    }
   >;
   budgets: Array<Pick<CategoryBudget, 'category' | 'monthlyLimit'>>;
   reminders: Array<

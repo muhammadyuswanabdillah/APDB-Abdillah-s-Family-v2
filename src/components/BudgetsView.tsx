@@ -10,8 +10,10 @@ import {
   PieChart,
   Plus,
   Receipt,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
+  Users,
   X,
 } from 'lucide-react';
 import {
@@ -19,6 +21,7 @@ import {
   formatMonthLabel,
   formatRupiah,
   formatShortDate,
+  getTodayDateString,
   SCHEMA_LIMITS,
 } from '../lib/constants';
 import {
@@ -30,19 +33,39 @@ import {
   getSavedEventBudgets,
   saveEventBudgets,
 } from '../lib/eventBudgetsStorage';
-import { CategoryBudget, LayoutMode, TransactionItem } from '../types/finance';
+import {
+  getCurrentWeekBounds,
+  SALARY_SPLIT_PRESETS,
+} from '../lib/sinkingFundsAndAllowances';
+import {
+  CategoryBudget,
+  LayoutMode,
+  MemberAllowance,
+  TransactionItem,
+} from '../types/finance';
 import { TransactionPrefill } from './TransactionModal';
 
-type BudgetMode = 'monthly' | 'events';
+type BudgetMode = 'monthly' | 'splitter' | 'events';
 
 interface BudgetsViewProps {
   uid?: string;
   layout: LayoutMode;
   monthKey: string;
   monthTransactions: TransactionItem[];
+  allTransactions?: TransactionItem[];
   budgets: CategoryBudget[];
   defaultSourceId?: string;
+  memberOptions?: string[];
+  allowances?: MemberAllowance[];
+  syncedEventPlans?: EventBudgetPlan[];
   onSaveBudget: (category: string, monthlyLimit: number, existingId?: string) => Promise<void>;
+  onApplySalarySplitBudgets?: (
+    allocations: Array<{ category: string; monthlyLimit: number }>,
+  ) => Promise<void>;
+  onSaveAllowance?: (item: MemberAllowance) => void;
+  onDeleteAllowance?: (id: string) => void;
+  onSaveEventPlan?: (plan: EventBudgetPlan) => void;
+  onDeleteEventPlan?: (id: string) => void;
   onRecordEventExpense?: (prefill: TransactionPrefill) => void;
 }
 
@@ -51,9 +74,18 @@ export function BudgetsView({
   layout,
   monthKey,
   monthTransactions,
+  allTransactions,
   budgets,
   defaultSourceId = '',
+  memberOptions = ['Ayah', 'Ibu', 'Bersama'],
+  allowances = [],
+  syncedEventPlans,
   onSaveBudget,
+  onApplySalarySplitBudgets,
+  onSaveAllowance,
+  onDeleteAllowance,
+  onSaveEventPlan,
+  onDeleteEventPlan,
   onRecordEventExpense,
 }: BudgetsViewProps) {
   const [viewMode, setViewMode] = useState<BudgetMode>('monthly');
@@ -61,8 +93,34 @@ export function BudgetsView({
   const [limitInput, setLimitInput] = useState('');
   const [savingCategory, setSavingCategory] = useState<string | null>(null);
 
+  // Salary Splitter state
+  const monthIncomeSum = useMemo(
+    () =>
+      monthTransactions
+        .filter((t) => t.type === 'income')
+        .reduce((sum, t) => sum + t.amount, 0),
+    [monthTransactions],
+  );
+  const [salaryInput, setSalaryInput] = useState(() =>
+    monthIncomeSum > 0 ? String(monthIncomeSum) : '10000000',
+  );
+  const [splitRatios, setSplitRatios] = useState<Record<string, number>>(() => ({
+    ...SALARY_SPLIT_PRESETS[0].ratios,
+  }));
+  const [applyingSplit, setApplyingSplit] = useState(false);
+  const [splitFeedback, setSplitFeedback] = useState<string | null>(null);
+
+  // Weekly Allowance state
+  const [showAllowanceForm, setShowAllowanceForm] = useState(false);
+  const [allowanceMember, setAllowanceMember] = useState(memberOptions[0] || 'Ayah');
+  const [allowanceLimitInput, setAllowanceLimitInput] = useState('350000');
+  const [allowanceNotes, setAllowanceNotes] = useState('');
+
   // Event Budgets state
-  const [eventPlans, setEventPlans] = useState<EventBudgetPlan[]>(() => getSavedEventBudgets(uid));
+  const [localEventPlans, setLocalEventPlans] = useState<EventBudgetPlan[]>(() =>
+    getSavedEventBudgets(uid),
+  );
+  const eventPlans = syncedEventPlans ?? localEventPlans;
   const [showPlanForm, setShowPlanForm] = useState(false);
   const [editingPlanId, setEditingPlanId] = useState<string | null>(null);
   const [planTitle, setPlanTitle] = useState('');
@@ -78,15 +136,32 @@ export function BudgetsView({
   const [newItemActInput, setNewItemActInput] = useState('');
 
   useEffect(() => {
-    setEventPlans(getSavedEventBudgets(uid));
+    setLocalEventPlans(getSavedEventBudgets(uid));
   }, [uid]);
 
   function updatePlans(updater: (prev: EventBudgetPlan[]) => EventBudgetPlan[]) {
-    setEventPlans((prev) => {
-      const next = updater(prev);
-      saveEventBudgets(uid, next);
-      return next;
-    });
+    const prevList = syncedEventPlans ?? localEventPlans;
+    const nextList = updater(prevList);
+    if (!syncedEventPlans) {
+      setLocalEventPlans(nextList);
+      saveEventBudgets(uid, nextList);
+    } else if (onSaveEventPlan) {
+      // Detect added/updated/deleted plans
+      const prevMap = new Map(prevList.map((p) => [p.id, p]));
+      const nextIds = new Set(nextList.map((p) => p.id));
+      for (const p of nextList) {
+        if (prevMap.get(p.id) !== p) {
+          onSaveEventPlan(p);
+        }
+      }
+      if (onDeleteEventPlan) {
+        for (const p of prevList) {
+          if (!nextIds.has(p.id)) {
+            onDeleteEventPlan(p.id);
+          }
+        }
+      }
+    }
   }
 
   const isCompact = layout === 'compact';
@@ -315,6 +390,72 @@ export function BudgetsView({
     });
   }
 
+  const salaryNumeric = Math.max(0, Number(salaryInput.replace(/[^\d]/g, '') || '0'));
+  const totalSplitPct = EXPENSE_CATEGORIES.reduce(
+    (s, cat) => s + Math.max(0, Number(splitRatios[cat] || 0)),
+    0,
+  );
+  const remainingSavingsPct = Math.max(0, 100 - totalSplitPct);
+  const remainingSavingsAmount = Math.round((salaryNumeric * remainingSavingsPct) / 100);
+
+  async function handleApplySplit() {
+    if (salaryNumeric <= 0) return;
+    setApplyingSplit(true);
+    setSplitFeedback(null);
+    try {
+      const allocations = EXPENSE_CATEGORIES.map((cat) => ({
+        category: cat,
+        monthlyLimit: Math.round((salaryNumeric * Math.max(0, Number(splitRatios[cat] || 0))) / 100),
+      })).filter((a) => a.monthlyLimit > 0);
+
+      if (onApplySalarySplitBudgets) {
+        await onApplySalarySplitBudgets(allocations);
+      } else {
+        for (const item of allocations) {
+          const existingDoc = budgetByCategory.get(item.category);
+          await onSaveBudget(item.category, item.monthlyLimit, existingDoc?.id);
+        }
+      }
+      setSplitFeedback(
+        `Berhasil menerapkan ${allocations.length} pos anggaran bulanan dari gaji ${formatRupiah(salaryNumeric)}.`,
+      );
+    } finally {
+      setApplyingSplit(false);
+    }
+  }
+
+  const weekBounds = useMemo(() => getCurrentWeekBounds(), []);
+  const txSourceForWeek = allTransactions ?? monthTransactions;
+  const weeklySpendByMember = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const tx of txSourceForWeek) {
+      if (tx.type !== 'expense') continue;
+      if (tx.transactionDate >= weekBounds.startDate && tx.transactionDate <= weekBounds.endDate) {
+        const key = (tx.memberName || 'Bersama').trim().toLowerCase();
+        map.set(key, (map.get(key) || 0) + tx.amount);
+      }
+    }
+    return map;
+  }, [txSourceForWeek, weekBounds]);
+
+  function handleSaveAllowanceSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!onSaveAllowance || !allowanceMember.trim()) return;
+    const limitVal = Math.max(0, Number(allowanceLimitInput.replace(/[^\d]/g, '') || '0'));
+    const existing = allowances.find(
+      (a) => a.memberName.trim().toLowerCase() === allowanceMember.trim().toLowerCase(),
+    );
+    onSaveAllowance({
+      id: existing ? existing.id : `allow-${Date.now()}`,
+      memberName: allowanceMember.trim().slice(0, 60),
+      weeklyLimit: limitVal,
+      notes: allowanceNotes.trim().slice(0, 160),
+      updatedAt: getTodayDateString(),
+    });
+    setShowAllowanceForm(false);
+    setAllowanceNotes('');
+  }
+
   return (
     <div className={isCompact ? 'space-y-4' : 'space-y-6'}>
       {/* Mode Switcher */}
@@ -322,7 +463,7 @@ export function BudgetsView({
         <div
           role="tablist"
           aria-label="Jenis anggaran keluarga"
-          className="grid grid-cols-2 sm:inline-flex p-1 bg-surface border border-line rounded-xl gap-1"
+          className="grid grid-cols-3 sm:inline-flex p-1 bg-surface border border-line rounded-xl gap-1"
         >
           <button
             type="button"
@@ -341,6 +482,20 @@ export function BudgetsView({
           <button
             type="button"
             role="tab"
+            aria-selected={viewMode === 'splitter'}
+            onClick={() => setViewMode('splitter')}
+            className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[40px] text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
+              viewMode === 'splitter'
+                ? 'bg-brand text-white shadow-xs'
+                : 'text-ink-muted hover:text-ink'
+            }`}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+            <span>Gaji & Jatah</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
             aria-selected={viewMode === 'events'}
             onClick={() => setViewMode('events')}
             className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[40px] text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
@@ -350,7 +505,7 @@ export function BudgetsView({
             }`}
           >
             <Luggage className="w-3.5 h-3.5 shrink-0" />
-            <span>Anggaran Acara & Mudik</span>
+            <span>Acara & Mudik</span>
           </button>
         </div>
 
@@ -365,6 +520,323 @@ export function BudgetsView({
           </button>
         )}
       </div>
+
+      {/* TAB: PEMBAGI GAJI 1-KLIK & JATAH MINGGUAN KELUARGA */}
+      {viewMode === 'splitter' && (
+        <div className="space-y-6">
+          {/* Salary Splitter */}
+          <section className="bg-surface border border-line rounded-xl p-5 sm:p-6 space-y-5">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-line-subtle pb-4">
+              <div className="space-y-1">
+                <h2 className="text-base font-semibold text-ink">
+                  Pembagi Gaji Otomatis (1-Klik ke Anggaran)
+                </h2>
+                <p className="text-xs text-ink-subtle">
+                  Masukkan total pemasukan/gaji bulanan, pilih pola rasio, lalu terapkan otomatis menjadi target batas tiap pos pengeluaran.
+                </p>
+              </div>
+              {monthIncomeSum > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSalaryInput(String(monthIncomeSum))}
+                  className="text-xs font-medium text-brand-ink bg-brand-soft hover:opacity-90 px-3 py-2 rounded-lg whitespace-nowrap self-start"
+                >
+                  Ambil Pemasukan Bulan Ini ({formatRupiah(monthIncomeSum)})
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+              <div className="lg:col-span-5 space-y-4">
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-ink-muted">
+                    Nominal Gaji / Pemasukan Bulanan (Rp)
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={
+                      salaryInput
+                        ? new Intl.NumberFormat('id-ID').format(Number(salaryInput.replace(/[^\d]/g, '') || '0'))
+                        : ''
+                    }
+                    onChange={(e) => setSalaryInput(e.target.value.replace(/[^\d]/g, ''))}
+                    className="w-full px-3 py-2.5 min-h-[44px] font-mono text-base font-bold text-ink bg-surface border border-line rounded-lg"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <p className="text-xs font-medium text-ink-muted">Preset Pola Pembagian Cepat:</p>
+                  <div className="space-y-2">
+                    {SALARY_SPLIT_PRESETS.map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => setSplitRatios({ ...preset.ratios })}
+                        className="w-full text-left p-3 rounded-lg border border-line bg-surface-hover/50 hover:border-brand transition-colors space-y-0.5"
+                      >
+                        <p className="text-xs font-semibold text-ink">{preset.label}</p>
+                        <p className="text-[11px] text-ink-subtle leading-relaxed">
+                          {preset.description}
+                        </p>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="bg-brand-soft/60 border border-brand/25 rounded-xl p-4 space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-ink-muted">Total Porsi Pengeluaran</span>
+                    <span
+                      className={`font-mono font-semibold tabular-nums ${
+                        totalSplitPct > 100 ? 'text-red-600 dark:text-red-400' : 'text-ink'
+                      }`}
+                    >
+                      {totalSplitPct}%
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-ink-muted">Sisa untuk Tabungan & Sinking Fund</span>
+                    <span className="font-mono font-bold tabular-nums text-brand-ink">
+                      {remainingSavingsPct}% ({formatRupiah(remainingSavingsAmount)})
+                    </span>
+                  </div>
+                </div>
+
+                {splitFeedback && (
+                  <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-lg px-3.5 py-2.5">
+                    {splitFeedback}
+                  </p>
+                )}
+
+                <button
+                  type="button"
+                  disabled={applyingSplit || salaryNumeric <= 0 || totalSplitPct > 100}
+                  onClick={() => void handleApplySplit()}
+                  className="w-full py-2.5 min-h-[44px] text-xs sm:text-sm font-semibold text-white bg-brand hover:bg-brand-hover disabled:opacity-50 rounded-lg transition-colors"
+                >
+                  {applyingSplit ? 'Menerapkan Anggaran...' : 'Terapkan ke Anggaran Bulanan (1-Klik)'}
+                </button>
+              </div>
+
+              <div className="lg:col-span-7 divide-y divide-line-subtle border border-line rounded-xl overflow-hidden">
+                {EXPENSE_CATEGORIES.map((cat) => {
+                  const pct = Math.max(0, Number(splitRatios[cat] || 0));
+                  const amt = Math.round((salaryNumeric * pct) / 100);
+                  return (
+                    <div
+                      key={cat}
+                      className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs sm:text-sm"
+                    >
+                      <span className="font-medium text-ink min-w-0 truncate">{cat}</span>
+                      <div className="flex items-center gap-3 shrink-0">
+                        <div className="flex items-center gap-1">
+                          <input
+                            type="number"
+                            min={0}
+                            max={100}
+                            value={pct}
+                            onChange={(e) => {
+                              const val = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+                              setSplitRatios((prev) => ({ ...prev, [cat]: val }));
+                            }}
+                            aria-label={`Persentase ${cat}`}
+                            className="w-14 px-2 py-1 text-right font-mono text-xs bg-surface border border-line rounded-md"
+                          />
+                          <span className="text-xs text-ink-subtle">%</span>
+                        </div>
+                        <span className="w-28 text-right font-mono text-xs font-semibold tabular-nums text-ink">
+                          {formatRupiah(amt)}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </section>
+
+          {/* Weekly Member Allowances */}
+          <section className="bg-surface border border-line rounded-xl p-5 sm:p-6 space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-line-subtle pb-4">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <Users className="w-4 h-4 text-brand shrink-0" />
+                  <h2 className="text-base font-semibold text-ink">
+                    Jatah Mingguan Anggota Keluarga
+                  </h2>
+                </div>
+                <p className="text-xs text-ink-subtle">
+                  Periode minggu berjalan: <strong className="text-ink">{weekBounds.label}</strong> (otomatis menghitung pengeluaran per nama anggota di Buku Kas)
+                </p>
+              </div>
+              {onSaveAllowance && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllowanceForm((v) => !v)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] text-xs font-medium text-white bg-brand hover:bg-brand-hover rounded-lg whitespace-nowrap self-start"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Atur Jatah Anggota</span>
+                </button>
+              )}
+            </div>
+
+            {showAllowanceForm && onSaveAllowance && (
+              <form
+                onSubmit={handleSaveAllowanceSubmit}
+                className="bg-surface-hover/50 border border-line rounded-xl p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end"
+              >
+                <div className="space-y-1">
+                  <label className="block text-xs font-medium text-ink-muted">Anggota Keluarga</label>
+                  <select
+                    value={allowanceMember}
+                    onChange={(e) => setAllowanceMember(e.target.value)}
+                    className="w-full px-3 py-2 min-h-[40px] text-xs sm:text-sm bg-surface border border-line rounded-lg"
+                  >
+                    {memberOptions.map((m) => (
+                      <option key={m} value={m}>
+                        {m}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-xs font-medium text-ink-muted">Batas per Minggu (Rp)</label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    required
+                    value={
+                      allowanceLimitInput
+                        ? new Intl.NumberFormat('id-ID').format(
+                            Number(allowanceLimitInput.replace(/[^\d]/g, '') || '0'),
+                          )
+                        : ''
+                    }
+                    onChange={(e) => setAllowanceLimitInput(e.target.value.replace(/[^\d]/g, ''))}
+                    className="w-full px-3 py-2 min-h-[40px] font-mono text-xs sm:text-sm bg-surface border border-line rounded-lg"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-xs font-medium text-ink-muted">Catatan (Opsional)</label>
+                  <input
+                    type="text"
+                    value={allowanceNotes}
+                    onChange={(e) => setAllowanceNotes(e.target.value)}
+                    placeholder="Uang saku / transport"
+                    className="w-full px-3 py-2 min-h-[40px] text-xs sm:text-sm bg-surface border border-line rounded-lg"
+                  />
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="submit"
+                    className="px-4 py-2 min-h-[40px] text-xs font-semibold text-white bg-brand hover:bg-brand-hover rounded-lg"
+                  >
+                    Simpan
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowAllowanceForm(false)}
+                    className="px-3 py-2 min-h-[40px] text-xs text-ink-muted"
+                  >
+                    Batal
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {allowances.length === 0 ? (
+              <div className="py-6 text-center space-y-2">
+                <p className="text-sm text-ink-subtle">
+                  Belum ada jatah pengeluaran mingguan yang diatur.
+                </p>
+                <p className="text-xs text-ink-subtle max-w-md mx-auto">
+                  Klik "Atur Jatah Anggota" untuk menetapkan plafon mingguan uang saku, bensin, atau belanja harian untuk Ayah, Ibu, maupun Anak.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {allowances.map((al) => {
+                  const spent = weeklySpendByMember.get(al.memberName.trim().toLowerCase()) || 0;
+                  const pct = al.weeklyLimit > 0 ? Math.min(100, (spent / al.weeklyLimit) * 100) : 0;
+                  const remaining = al.weeklyLimit - spent;
+                  const isOver = al.weeklyLimit > 0 && spent > al.weeklyLimit;
+
+                  return (
+                    <div
+                      key={al.id}
+                      className="border border-line rounded-xl p-4 space-y-3 bg-surface-hover/30"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <h3 className="text-sm font-semibold text-ink">{al.memberName}</h3>
+                          {al.notes && <p className="text-[11px] text-ink-subtle">{al.notes}</p>}
+                        </div>
+                        {onDeleteAllowance && (
+                          <button
+                            type="button"
+                            onClick={() => onDeleteAllowance(al.id)}
+                            className="p-1.5 text-ink-subtle hover:text-red-600 dark:hover:text-red-400 rounded-md"
+                            aria-label={`Hapus jatah ${al.memberName}`}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="flex justify-between text-xs tabular-nums">
+                          <span className="font-mono font-bold text-ink">{formatRupiah(spent)}</span>
+                          <span className="font-mono text-ink-subtle">
+                            / {formatRupiah(al.weeklyLimit)}
+                          </span>
+                        </div>
+                        <div className="h-2 w-full bg-surface-muted rounded-full overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all ${
+                              isOver ? 'bg-red-600' : pct >= 85 ? 'bg-amber-500' : 'bg-brand'
+                            }`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                        <p
+                          className={`text-[11px] font-medium tabular-nums ${
+                            isOver ? 'text-red-600 dark:text-red-400' : 'text-ink-subtle'
+                          }`}
+                        >
+                          {isOver
+                            ? `Melebihi jatah ${formatRupiah(Math.abs(remaining))}`
+                            : `Sisa minggu ini ${formatRupiah(remaining)}`}
+                        </p>
+                      </div>
+
+                      {onRecordEventExpense && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onRecordEventExpense({
+                              type: 'expense',
+                              category: 'Keperluan Rumah Tangga',
+                              amount: 0,
+                              fundingSourceId: defaultSourceId,
+                              description: `Pengeluaran ${al.memberName}`,
+                              memberName: al.memberName,
+                            })
+                          }
+                          className="w-full py-1.5 min-h-[34px] text-xs font-medium text-brand-ink bg-brand-soft hover:opacity-90 rounded-lg"
+                        >
+                          + Catat Pengeluaran {al.memberName}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
 
       {/* TAB 1: ANGGARAN BULANAN */}
       {viewMode === 'monthly' && (

@@ -1,5 +1,13 @@
 import { EXPENSE_CATEGORIES, getTodayDateString, INCOME_CATEGORIES } from './constants';
-import { TransactionType } from '../types/finance';
+import { matchSmartImportRule } from './importRulesStorage';
+import { SmartImportRule, TransactionType } from '../types/finance';
+
+export type CsvImportPreset =
+  | 'auto'
+  | 'bank_indonesia'
+  | 'ewallet_id'
+  | 'marketplace_expense'
+  | 'marketplace_income';
 
 export interface ParsedCsvData {
   headers: string[];
@@ -24,13 +32,16 @@ export interface ImportedTransactionDraft {
   transactionDate: string;
   type: TransactionType;
   category: string;
+  subCategory: string;
+  tags: string[];
+  matchedRuleKeyword?: string;
   amount: number;
   description: string;
   memberName: string;
 }
 
 function detectDelimiter(sample: string): string {
-  const firstLines = sample.split(/\r?\n/).slice(0, 5).join('\n');
+  const firstLines = sample.split(/\r?\n/).slice(0, 8).join('\n');
   const commaCount = (firstLines.match(/,/g) || []).length;
   const semiCount = (firstLines.match(/;/g) || []).length;
   const tabCount = (firstLines.match(/\t/g) || []).length;
@@ -94,51 +105,103 @@ export function parseCsvText(rawText: string): ParsedCsvData {
     return { headers: [], rows: [], delimiter };
   }
 
-  // Find the first row that looks like a real header (at least 2 non-empty cells)
-  const headerIdx = matrix.findIndex((r) => r.filter(Boolean).length >= 2);
-  if (headerIdx === -1) {
-    return { headers: matrix[0], rows: matrix.slice(1), delimiter };
-  }
+  // Find the first row that looks like a real bank/marketplace header (skip metadata preamble lines)
+  const headerIdx = matrix.findIndex((r) => {
+    const nonEmpty = r.filter(Boolean);
+    if (nonEmpty.length < 2) return false;
+    const joined = nonEmpty.join(' ').toLowerCase();
+    return /tanggal|tgl|date|waktu|keterangan|nominal|jumlah|debet|debit|kredit|produk|mutasi|total/.test(
+      joined,
+    );
+  });
+  const resolvedIdx =
+    headerIdx >= 0 ? headerIdx : Math.max(0, matrix.findIndex((r) => r.filter(Boolean).length >= 2));
 
   return {
-    headers: matrix[headerIdx],
-    rows: matrix.slice(headerIdx + 1),
+    headers: matrix[resolvedIdx],
+    rows: matrix.slice(resolvedIdx + 1),
     delimiter,
   };
 }
 
-export function autoDetectColumns(headers: string[]): CsvColumnMapping {
+export function autoDetectColumns(
+  headers: string[],
+  preset: CsvImportPreset = 'auto',
+): CsvColumnMapping {
   const lower = headers.map((h) => h.toLowerCase());
-
   const findIndex = (patterns: string[]) =>
     lower.findIndex((h) => patterns.some((p) => h.includes(p)));
 
+  const dateCol = findIndex([
+    'tanggal transaksi',
+    'tgl transaksi',
+    'waktu pesanan',
+    'waktu dibuat',
+    'waktu pembayaran',
+    'tanggal',
+    'tgl',
+    'date',
+    'waktu',
+    'created',
+  ]);
+
+  const descCol =
+    preset === 'marketplace_expense' || preset === 'marketplace_income'
+      ? findIndex([
+          'nama produk',
+          'produk',
+          'keterangan',
+          'deskripsi',
+          'nama toko',
+          'no. pesanan',
+          'description',
+          'catatan',
+          'item',
+        ])
+      : findIndex([
+          'keterangan',
+          'uraian',
+          'deskripsi',
+          'merchant',
+          'nama produk',
+          'produk',
+          'description',
+          'catatan',
+          'transaksi',
+          'detail',
+        ]);
+
+  const amountCol =
+    preset === 'marketplace_income'
+      ? findIndex([
+          'total penghasilan',
+          'dana dilepaskan',
+          'penghasilan bersih',
+          'nominal',
+          'total pembayaran',
+          'jumlah',
+          'amount',
+          'nilai',
+        ])
+      : findIndex([
+          'total pembayaran',
+          'total harga',
+          'total pesanan',
+          'nominal',
+          'jumlah',
+          'mutasi',
+          'amount',
+          'nilai',
+          'harga',
+        ]);
+
   return {
-    dateCol: findIndex(['tanggal', 'tgl', 'date', 'waktu pesanan', 'waktu dibuat', 'created']),
-    descCol: findIndex([
-      'keterangan',
-      'deskripsi',
-      'nama produk',
-      'produk',
-      'uraian',
-      'description',
-      'catatan',
-      'item',
-      'detail',
-    ]),
-    amountCol: findIndex([
-      'nominal',
-      'jumlah',
-      'total pembayaran',
-      'total harga',
-      'total pesanan',
-      'amount',
-      'nilai',
-      'harga',
-    ]),
-    debitCol: findIndex(['debet', 'debit', 'keluar', 'pengeluaran']),
-    creditCol: findIndex(['kredit', 'credit', 'masuk', 'pemasukan', 'penghasilan']),
-    typeCol: findIndex(['jenis', 'tipe', 'type', 'arus', 'mutasi']),
+    dateCol,
+    descCol,
+    amountCol,
+    debitCol: findIndex(['debet', 'debit', 'uang keluar', 'keluar', 'pengeluaran']),
+    creditCol: findIndex(['kredit', 'credit', 'uang masuk', 'masuk', 'pemasukan', 'penghasilan']),
+    typeCol: findIndex(['jenis', 'tipe', 'type', 'arus', 'dk', 'd/k', 'dr/cr']),
     categoryCol: findIndex(['kategori', 'category', 'pos']),
     memberCol: findIndex(['anggota', 'member', 'pembeli', 'oleh']),
   };
@@ -148,21 +211,26 @@ export function parseIndonesianDate(raw: string): string {
   const val = raw.trim();
   if (!val) return getTodayDateString();
 
-  // YYYY-MM-DD or YYYY/MM/DD (with optional timestamp)
   const isoMatch = val.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
   if (isoMatch) {
     const [, y, m, d] = isoMatch;
     return `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
   }
 
-  // DD/MM/YYYY or DD-MM-YYYY
   const dmyMatch = val.match(/(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
   if (dmyMatch) {
     const [, d, m, y] = dmyMatch;
     return `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
   }
 
-  // DD MMM YYYY (Indonesian/English short months)
+  // Short DD/MM without year (common in BCA CSV statements, e.g. "05/12")
+  const shortDmy = val.match(/^(\d{1,2})\/(\d{1,2})$/);
+  if (shortDmy) {
+    const [, d, m] = shortDmy;
+    const currentYear = getTodayDateString().slice(0, 4);
+    return `${currentYear}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+  }
+
   const monthNames: Record<string, string> = {
     jan: '01',
     feb: '02',
@@ -196,10 +264,9 @@ export function parseIndonesianDate(raw: string): string {
 export function parseIndonesianAmount(raw: string): number {
   const cleaned = raw.trim();
   if (!cleaned) return 0;
-  const isNeg = cleaned.startsWith('-') || cleaned.includes('(');
-  // Remove Rp, IDR, spaces
-  let numPart = cleaned.replace(/rp|idr|\s|\(|\)/gi, '');
-  // Handle Indonesian "1.250.000,00" vs US "1,250,000.00"
+  const hasDb = /\b(db|dr|debet|debit)\b/i.test(cleaned);
+  const isNeg = cleaned.startsWith('-') || cleaned.includes('(') || hasDb;
+  let numPart = cleaned.replace(/rp|idr|db|cr|dr|debet|debit|kredit|credit|\s|\(|\)/gi, '');
   if (/\.\d{3}(?:[.,]|$)/.test(numPart) && numPart.includes(',')) {
     numPart = numPart.replace(/\./g, '').replace(',', '.');
   } else if (/,\d{3}(?:[.,]|$)/.test(numPart) && numPart.includes('.')) {
@@ -236,7 +303,7 @@ export function inferCategory(description: string, type: TransactionType, rawCat
   }
 
   if (/pln|listrik|token|kwh/.test(text)) return 'Listrik';
-  if (/internet|wifi|indihome|biznet|firstmedia|myrepublic|telkom|paket data/.test(text)) {
+  if (/internet|wifi|indihome|biznet|firstmedia|myrepublic|telkom|paket data|pulsa/.test(text)) {
     return 'Tagihan Internet';
   }
   if (/kpr|cicilan|angsuran|kredit rumah|btn|mortg/.test(text)) return 'Angsuran Rumah';
@@ -251,7 +318,8 @@ export function inferCategory(description: string, type: TransactionType, rawCat
 export function buildDraftsFromCsv(
   parsed: ParsedCsvData,
   mapping: CsvColumnMapping,
-  defaultSourceMode: 'marketplace_expense' | 'marketplace_income' | 'auto',
+  defaultSourceMode: CsvImportPreset,
+  importRules: SmartImportRule[] = [],
 ): ImportedTransactionDraft[] {
   return parsed.rows
     .map((cols, idx): ImportedTransactionDraft | null => {
@@ -278,22 +346,28 @@ export function buildDraftsFromCsv(
       }
 
       if (amount === 0 && mapping.amountCol >= 0) {
-        const val = parseIndonesianAmount(cols[mapping.amountCol] || '');
-        if (val < 0) {
+        const rawAmountCell = cols[mapping.amountCol] || '';
+        const hasCrSuffix = /\b(cr|kredit|credit)\b/i.test(rawAmountCell);
+        const hasDbSuffix = /\b(db|dr|debet|debit)\b/i.test(rawAmountCell);
+        const val = parseIndonesianAmount(rawAmountCell);
+
+        if (val < 0 || hasDbSuffix) {
           amount = Math.abs(val);
           txType = 'expense';
         } else {
           amount = val;
-          if (/masuk|income|kredit|credit|pencairan|penjualan/.test(rawType)) {
+          if (hasCrSuffix || /^(cr|k)$/.test(rawType.trim()) || /masuk|income|kredit|credit|pencairan|penjualan/.test(rawType)) {
             txType = 'income';
-          } else if (/keluar|expense|debet|debit|belanja/.test(rawType)) {
+          } else if (/^(db|dr|d)$/.test(rawType.trim()) || /keluar|expense|debet|debit|belanja/.test(rawType)) {
             txType = 'expense';
           } else if (defaultSourceMode === 'marketplace_income') {
             txType = 'income';
           } else if (defaultSourceMode === 'marketplace_expense') {
             txType = 'expense';
           } else {
-            txType = /gaji|pencairan|penjualan|masuk|cr\b/.test(rawDesc.toLowerCase()) ? 'income' : 'expense';
+            txType = /gaji|pencairan|penjualan|masuk|top up masuk|\bcr\b/.test(rawDesc.toLowerCase())
+              ? 'income'
+              : 'expense';
           }
         }
       }
@@ -301,12 +375,29 @@ export function buildDraftsFromCsv(
       if (amount <= 0) return null;
 
       const cleanDesc = rawDesc.trim() || 'Transaksi Impor CSV';
+      const matchedRule = matchSmartImportRule(cleanDesc, importRules);
+
+      let finalType = txType;
+      if (matchedRule && mapping.debitCol < 0 && mapping.creditCol < 0 && mapping.typeCol < 0) {
+        finalType = matchedRule.type;
+      }
+
+      const validCats: readonly string[] =
+        finalType === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
+      const finalCategory =
+        matchedRule && matchedRule.type === finalType && validCats.includes(matchedRule.category)
+          ? matchedRule.category
+          : inferCategory(cleanDesc, finalType, rawCat);
+
       return {
         id: `csv-${idx}-${Date.now()}`,
         selected: true,
         transactionDate: parseIndonesianDate(rawDate),
-        type: txType,
-        category: inferCategory(cleanDesc, txType, rawCat),
+        type: finalType,
+        category: finalCategory,
+        subCategory: matchedRule?.subCategory || '',
+        tags: matchedRule?.tags ? [...matchedRule.tags] : [],
+        matchedRuleKeyword: matchedRule?.keyword,
         amount,
         description: cleanDesc.slice(0, 150),
         memberName: rawMember.trim().slice(0, 40) || 'Bersama',

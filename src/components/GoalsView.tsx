@@ -1,20 +1,48 @@
 import { FormEvent, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
-import { Calculator, GraduationCap, Home, Pencil, PiggyBank, Plus, ShieldCheck, Target, Trash2 } from 'lucide-react';
-import { formatMonthLabel, formatRupiah, getTodayDateString } from '../lib/constants';
+import {
+  Archive,
+  Calculator,
+  CheckCircle2,
+  GraduationCap,
+  Home,
+  Pencil,
+  PiggyBank,
+  Plus,
+  Receipt,
+  ShieldCheck,
+  Sparkles,
+  Target,
+  Trash2,
+} from 'lucide-react';
+import {
+  formatMonthLabel,
+  formatRupiah,
+  getCurrentMonthKey,
+  getTodayDateString,
+  shiftMonthKey,
+} from '../lib/constants';
 import { calculateMonthsRemaining, GOAL_CATEGORIES } from '../lib/goalsStorage';
+import {
+  buildSampleSinkingFunds,
+  SINKING_FUND_CATEGORIES,
+} from '../lib/sinkingFundsAndAllowances';
 import { computeFundingSourceStats } from '../lib/transfersStorage';
 import {
   DebtReceivableItem,
   FundingSource,
   GoalCategory,
   SavingsGoal,
+  SinkingFundCategory,
+  SinkingFundEnvelope,
   TransactionItem,
   TransferRecord,
 } from '../types/finance';
+import { TransactionPrefill } from './TransactionModal';
 
 interface GoalsViewProps {
   goals: SavingsGoal[];
+  sinkingFunds?: SinkingFundEnvelope[];
   fundingSources: FundingSource[];
   transactions: TransactionItem[];
   transfers?: TransferRecord[];
@@ -22,10 +50,15 @@ interface GoalsViewProps {
   onDeleteGoal: (id: string) => void;
   onRecordContribution: (goal: SavingsGoal, addAmount: number) => void;
   onCreateDebtFromSim?: (item: DebtReceivableItem) => void;
+  onSaveSinkingFund?: (item: SinkingFundEnvelope) => void;
+  onDeleteSinkingFund?: (id: string) => void;
+  onSeedSampleSinkingFunds?: (items: SinkingFundEnvelope[]) => void;
+  onRecordSinkingToLedger?: (prefill: TransactionPrefill) => void;
 }
 
 export function GoalsView({
   goals,
+  sinkingFunds = [],
   fundingSources,
   transactions,
   transfers = [],
@@ -33,16 +66,36 @@ export function GoalsView({
   onDeleteGoal,
   onRecordContribution,
   onCreateDebtFromSim,
+  onSaveSinkingFund,
+  onDeleteSinkingFund,
+  onSeedSampleSinkingFunds,
+  onRecordSinkingToLedger,
 }: GoalsViewProps) {
-  const [viewMode, setViewMode] = useState<'goals' | 'simulators'>('goals');
+  const [viewMode, setViewMode] = useState<'goals' | 'sinking' | 'simulators'>('goals');
   const [simKind, setSimKind] = useState<'education' | 'emergency' | 'loan'>('education');
   const [simFeedback, setSimFeedback] = useState<string | null>(null);
 
+  // Sinking Fund form states
+  const [showSinkForm, setShowSinkForm] = useState(false);
+  const [editingSinkId, setEditingSinkId] = useState<string | null>(null);
+  const [sinkTitle, setSinkTitle] = useState('');
+  const [sinkCategory, setSinkCategory] = useState<SinkingFundCategory>('Pajak & Legal');
+  const [sinkTargetInput, setSinkTargetInput] = useState('');
+  const [sinkSavedInput, setSinkSavedInput] = useState('');
+  const [sinkMonthlyInput, setSinkMonthlyInput] = useState('');
+  const [sinkTargetMonth, setSinkTargetMonth] = useState('');
+  const [sinkNotes, setSinkNotes] = useState('');
+
   // Education Simulator states
-  const [eduTitle, setEduTitle] = useState('Dana Masuk Sekolah / Kuliah Anak');
-  const [eduCurrentCost, setEduCurrentCost] = useState('25000000');
+  const [eduStage, setEduStage] = useState<'tk' | 'sd' | 'smp' | 'sma' | 'kuliah'>('sd');
+  const [eduTitle, setEduTitle] = useState('Dana Masuk SD Anak');
+  const [eduChildAge, setEduChildAge] = useState('2');
+  const [eduEntryAge, setEduEntryAge] = useState('7');
+  const [eduCurrentCost, setEduCurrentCost] = useState('15000000');
+  const [eduCurrentSavedInput, setEduCurrentSavedInput] = useState('2500000');
   const [eduYearsLeft, setEduYearsLeft] = useState('5');
   const [eduInflationPct, setEduInflationPct] = useState('8');
+  const [eduReturnPct, setEduReturnPct] = useState('7');
 
   // Emergency Fund Simulator states
   const [emgMultiplier, setEmgMultiplier] = useState<6 | 9 | 12>(9);
@@ -73,6 +126,7 @@ export function GoalsView({
   const [emgMonthlyExpenseInput, setEmgMonthlyExpenseInput] = useState(() =>
     String(avgMonthlyExpenseFromLedger),
   );
+  const [emgMonthlySaveInput, setEmgMonthlySaveInput] = useState('1500000');
 
   // Loan / KPR Simulator states
   const [loanTitle, setLoanTitle] = useState('Cicilan Rumah / Kendaraan');
@@ -194,15 +248,84 @@ export function GoalsView({
 
   // Education calculations
   const eduPresent = Math.max(0, Number(eduCurrentCost.replace(/[^\d]/g, '') || '0'));
+  const eduExistingSaved = Math.max(0, Number(eduCurrentSavedInput.replace(/[^\d]/g, '') || '0'));
   const eduYears = Math.max(1, Math.min(25, Number(eduYearsLeft) || 1));
   const eduInfl = Math.max(0, Math.min(30, Number(eduInflationPct) || 0)) / 100;
+  const eduAnnualReturn = Math.max(0, Math.min(30, Number(eduReturnPct) || 0)) / 100;
   const eduFutureCost = Math.round(eduPresent * Math.pow(1 + eduInfl, eduYears));
-  const eduMonthlyNeed = Math.ceil(eduFutureCost / (eduYears * 12));
+  const eduExistingFv = Math.round(eduExistingSaved * Math.pow(1 + eduAnnualReturn, eduYears));
+  const eduRemainingFutureGap = Math.max(0, eduFutureCost - eduExistingFv);
+  const eduMonthlyCashNeed = Math.ceil(Math.max(0, eduFutureCost - eduExistingSaved) / (eduYears * 12));
+  const eduMonthlyRate = eduAnnualReturn / 12;
+  const eduTotalMonths = eduYears * 12;
+  const eduMonthlyInvestNeed = useMemo(() => {
+    if (eduRemainingFutureGap <= 0) return 0;
+    if (eduMonthlyRate <= 0) return Math.ceil(eduRemainingFutureGap / eduTotalMonths);
+    const factor = Math.pow(1 + eduMonthlyRate, eduTotalMonths) - 1;
+    return factor > 0 ? Math.ceil((eduRemainingFutureGap * eduMonthlyRate) / factor) : 0;
+  }, [eduRemainingFutureGap, eduMonthlyRate, eduTotalMonths]);
+
+  const eduYearlyProjection = useMemo(() => {
+    const rows: Array<{ year: number; inflatedCost: number; projectedBalance: number; principalPaid: number }> = [];
+    let bal = eduExistingSaved;
+    let principal = eduExistingSaved;
+    for (let y = 1; y <= eduYears; y += 1) {
+      for (let m = 0; m < 12; m += 1) {
+        bal = bal * (1 + eduMonthlyRate) + eduMonthlyInvestNeed;
+        principal += eduMonthlyInvestNeed;
+      }
+      rows.push({
+        year: y,
+        inflatedCost: Math.round(eduPresent * Math.pow(1 + eduInfl, y)),
+        projectedBalance: Math.round(bal),
+        principalPaid: Math.round(principal),
+      });
+    }
+    return rows;
+  }, [eduExistingSaved, eduYears, eduMonthlyRate, eduMonthlyInvestNeed, eduPresent, eduInfl]);
+
+  function applyEducationPreset(stage: 'tk' | 'sd' | 'smp' | 'sma' | 'kuliah') {
+    setEduStage(stage);
+    const presets: Record<'tk' | 'sd' | 'smp' | 'sma' | 'kuliah', { title: string; cost: string; entryAge: string }> = {
+      tk: { title: 'Dana Masuk TK / PAUD', cost: '6000000', entryAge: '4' },
+      sd: { title: 'Dana Masuk SD Anak', cost: '15000000', entryAge: '7' },
+      smp: { title: 'Dana Masuk SMP Anak', cost: '22000000', entryAge: '13' },
+      sma: { title: 'Dana Masuk SMA / SMK', cost: '28000000', entryAge: '16' },
+      kuliah: { title: 'Dana Masuk Kuliah S1', cost: '75000000', entryAge: '18' },
+    };
+    const p = presets[stage];
+    setEduTitle(p.title);
+    setEduCurrentCost(p.cost);
+    setEduEntryAge(p.entryAge);
+    const childAgeNum = Math.max(0, Math.min(20, Number(eduChildAge) || 0));
+    const diff = Math.max(1, Number(p.entryAge) - childAgeNum);
+    setEduYearsLeft(String(diff));
+  }
+
+  function handleSyncYearsFromAges(nextChildAge: string, nextEntryAge: string) {
+    setEduChildAge(nextChildAge);
+    setEduEntryAge(nextEntryAge);
+    const cAge = Number(nextChildAge);
+    const eAge = Number(nextEntryAge);
+    if (Number.isFinite(cAge) && Number.isFinite(eAge) && eAge > cAge) {
+      setEduYearsLeft(String(Math.min(25, Math.max(1, Math.round(eAge - cAge)))));
+    }
+  }
 
   // Emergency calculations
   const emgMonthly = Math.max(0, Number(emgMonthlyExpenseInput.replace(/[^\d]/g, '') || '0'));
   const emgTarget = emgMonthly * emgMultiplier;
   const emgGap = Math.max(0, emgTarget - totalCashBalance);
+  const emgReadinessPct =
+    emgTarget > 0 ? Math.min(100, Math.round((totalCashBalance / emgTarget) * 100)) : 100;
+  const emgMonthlySave = Math.max(0, Number(emgMonthlySaveInput.replace(/[^\d]/g, '') || '0'));
+  const emgMonthsToGoal =
+    emgGap === 0 ? 0 : emgMonthlySave > 0 ? Math.ceil(emgGap / emgMonthlySave) : null;
+  const emgTargetMonthKey =
+    emgMonthsToGoal !== null && emgMonthsToGoal > 0
+      ? shiftMonthKey(getCurrentMonthKey(), emgMonthsToGoal)
+      : '';
+  const ledgerMonthlySurplus = Math.max(0, avgMonthlyIncomeFromLedger - avgMonthlyExpenseFromLedger);
 
   // Loan calculations
   const loanPrice = Math.max(0, Number(loanPriceInput.replace(/[^\d]/g, '') || '0'));
@@ -230,19 +353,29 @@ export function GoalsView({
       ? Math.round((loanMonthlyInstallment / avgMonthlyIncomeFromLedger) * 100)
       : null;
 
-  function handleSaveSimGoal(titleVal: string, catVal: GoalCategory, targetAmt: number, yearsAhead: number) {
+  function handleSaveSimGoal(
+    titleVal: string,
+    catVal: GoalCategory,
+    targetAmt: number,
+    yearsAhead: number,
+    savedAmt = 0,
+    explicitTargetMonth = '',
+    noteText = 'Dibuat dari Simulasi Masa Depan',
+  ) {
     const now = new Date();
     const targetYear = now.getFullYear() + yearsAhead;
-    const targetMonth = `${targetYear}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const computedMonth =
+      explicitTargetMonth ||
+      (yearsAhead > 0 ? `${targetYear}-${String(now.getMonth() + 1).padStart(2, '0')}` : '');
     onSaveGoal({
       id: `goal-${Date.now()}`,
       title: titleVal.slice(0, 80),
       category: catVal,
       targetAmount: Math.max(1000, targetAmt),
-      savedAmount: 0,
-      targetDate: yearsAhead > 0 ? targetMonth : '',
+      savedAmount: Math.max(0, savedAmt),
+      targetDate: computedMonth,
       linkedSourceId: '',
-      notes: 'Dibuat dari Simulasi Masa Depan',
+      notes: noteText,
       createdAt: getTodayDateString(),
     });
     setSimFeedback(`Target "${titleVal}" ditambahkan ke Daftar Target Tabungan.`);
@@ -266,6 +399,110 @@ export function GoalsView({
     setSimFeedback('Jadwal cicilan disimpan ke menu Hutang & Piutang.');
   }
 
+  const currentMonthKey = getCurrentMonthKey();
+
+  const sinkingTotals = useMemo(() => {
+    let totalTarget = 0;
+    let totalSaved = 0;
+    let totalMonthly = 0;
+    for (const sf of sinkingFunds) {
+      totalTarget += sf.targetAmount;
+      totalSaved += sf.savedAmount;
+      const autoMonthly =
+        sf.monthlyAllocation > 0
+          ? sf.monthlyAllocation
+          : sf.targetMonth
+            ? Math.ceil(
+                Math.max(0, sf.targetAmount - sf.savedAmount) /
+                  (calculateMonthsRemaining(sf.targetMonth) || 12),
+              )
+            : 0;
+      totalMonthly += autoMonthly;
+    }
+    return { totalTarget, totalSaved, totalMonthly };
+  }, [sinkingFunds]);
+
+  function openNewSinkingForm() {
+    setEditingSinkId(null);
+    setSinkTitle('');
+    setSinkCategory('Pajak & Legal');
+    setSinkTargetInput('');
+    setSinkSavedInput('');
+    setSinkMonthlyInput('');
+    setSinkTargetMonth('');
+    setSinkNotes('');
+    setShowSinkForm(true);
+  }
+
+  function openEditSinkingForm(sf: SinkingFundEnvelope) {
+    setEditingSinkId(sf.id);
+    setSinkTitle(sf.title);
+    setSinkCategory(sf.category);
+    setSinkTargetInput(String(sf.targetAmount));
+    setSinkSavedInput(String(sf.savedAmount));
+    setSinkMonthlyInput(String(sf.monthlyAllocation));
+    setSinkTargetMonth(sf.targetMonth);
+    setSinkNotes(sf.notes);
+    setShowSinkForm(true);
+  }
+
+  function handleSaveSinkingSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!onSaveSinkingFund) return;
+    const targetAmount = Math.max(0, Number(sinkTargetInput.replace(/[^\d]/g, '') || '0'));
+    const savedAmount = Math.max(0, Number(sinkSavedInput.replace(/[^\d]/g, '') || '0'));
+    let monthlyAllocation = Math.max(0, Number(sinkMonthlyInput.replace(/[^\d]/g, '') || '0'));
+    if (!sinkTitle.trim() || targetAmount <= 0) return;
+
+    if (monthlyAllocation === 0 && targetAmount > savedAmount) {
+      const mLeft = sinkTargetMonth ? calculateMonthsRemaining(sinkTargetMonth) || 12 : 12;
+      monthlyAllocation = Math.ceil((targetAmount - savedAmount) / mLeft);
+    }
+
+    const existing = editingSinkId ? sinkingFunds.find((s) => s.id === editingSinkId) : undefined;
+    onSaveSinkingFund({
+      id: existing ? existing.id : `sink-${Date.now()}`,
+      title: sinkTitle.trim().slice(0, 100),
+      category: sinkCategory,
+      targetAmount,
+      savedAmount,
+      monthlyAllocation,
+      targetMonth: sinkTargetMonth,
+      lastContributedMonth: existing ? existing.lastContributedMonth : '',
+      notes: sinkNotes.trim().slice(0, 180),
+      createdAt: existing ? existing.createdAt : getTodayDateString(),
+    });
+    setShowSinkForm(false);
+    setEditingSinkId(null);
+  }
+
+  function handleContributeSinkingThisMonth(sf: SinkingFundEnvelope, alsoRecordToLedger: boolean) {
+    if (!onSaveSinkingFund) return;
+    const monthsLeft = sf.targetMonth ? calculateMonthsRemaining(sf.targetMonth) || 12 : 12;
+    const defaultAdd =
+      sf.monthlyAllocation > 0
+        ? sf.monthlyAllocation
+        : Math.ceil(Math.max(0, sf.targetAmount - sf.savedAmount) / monthsLeft);
+    const addAmount = Math.max(1000, defaultAdd);
+    onSaveSinkingFund({
+      ...sf,
+      savedAmount: sf.savedAmount + addAmount,
+      lastContributedMonth: currentMonthKey,
+    });
+    setSimFeedback(
+      `Berhasil menyisihkan ${formatRupiah(addAmount)} ke amplop "${sf.title}" untuk ${formatMonthLabel(currentMonthKey)}.`,
+    );
+    if (alsoRecordToLedger && onRecordSinkingToLedger) {
+      onRecordSinkingToLedger({
+        type: 'expense',
+        category: sf.category === 'Ibadah & Qurban' ? 'Kasih Orang Tua' : 'Keperluan Rumah Tangga',
+        amount: addAmount,
+        fundingSourceId: fundingSources[0]?.id || '',
+        description: `Sisihan Sinking Fund: ${sf.title}`.slice(0, 140),
+      });
+    }
+  }
+
   return (
     <div className="space-y-6">
       {/* Header Summary */}
@@ -274,16 +511,16 @@ export function GoalsView({
           <div className="flex items-center gap-2">
             <Target className="w-5 h-5 text-brand shrink-0" />
             <h2 className="text-base font-semibold text-ink">
-              Target Tabungan & Simulasi Masa Depan
+              Target Tabungan, Amplop Sinking Fund & Simulasi
             </h2>
           </div>
           <p className="text-xs sm:text-sm text-ink-muted">
-            Rencanakan dana darurat, pendidikan anak, liburan, atau simulasikan cicilan KPR dengan target bulanan otomatis.
+            Rencanakan dana darurat, siapkan amplop biaya tahunan (PBB, STNK, Qurban), atau simulasikan cicilan KPR.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-1 p-1 bg-surface-muted rounded-lg">
+          <div className="flex flex-wrap items-center gap-1 p-1 bg-surface-muted rounded-lg">
             <button
               type="button"
               onClick={() => setViewMode('goals')}
@@ -291,7 +528,20 @@ export function GoalsView({
                 viewMode === 'goals' ? 'bg-surface text-ink shadow-xs' : 'text-ink-muted hover:text-ink'
               }`}
             >
-              Daftar Target ({enrichedGoals.length})
+              Target ({enrichedGoals.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSimFeedback(null);
+                setViewMode('sinking');
+              }}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                viewMode === 'sinking' ? 'bg-surface text-ink shadow-xs' : 'text-ink-muted hover:text-ink'
+              }`}
+            >
+              <Archive className="w-3.5 h-3.5" />
+              <span>Amplop Sinking Fund ({sinkingFunds.length})</span>
             </button>
             <button
               type="button"
@@ -306,7 +556,7 @@ export function GoalsView({
               }`}
             >
               <Calculator className="w-3.5 h-3.5" />
-              <span>Simulasi & Kalkulator</span>
+              <span>Simulasi</span>
             </button>
           </div>
 
@@ -318,6 +568,17 @@ export function GoalsView({
             >
               <Plus className="w-4 h-4" />
               <span>Tambah Target</span>
+            </button>
+          )}
+
+          {viewMode === 'sinking' && (
+            <button
+              type="button"
+              onClick={openNewSinkingForm}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 min-h-[42px] text-xs sm:text-sm font-medium text-white bg-brand hover:bg-brand-hover rounded-lg transition-colors whitespace-nowrap"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Buat Amplop</span>
             </button>
           )}
         </div>
@@ -336,6 +597,326 @@ export function GoalsView({
             {formatRupiah(totalSavedAll)}{' '}
             <span className="text-ink-subtle font-normal">/ {formatRupiah(totalTargetAll)}</span>
           </span>
+        </div>
+      )}
+
+      {/* TAB: AMPLOP SINKING FUND */}
+      {viewMode === 'sinking' && (
+        <div className="space-y-5">
+          <section className="bg-surface border border-line rounded-xl p-5 sm:p-6 grid grid-cols-1 sm:grid-cols-3 gap-5">
+            <div>
+              <p className="text-xs font-medium text-ink-subtle">Total Target Amplop Tahunan</p>
+              <p className="text-xl font-bold font-mono tabular-nums text-ink mt-1">
+                {formatRupiah(sinkingTotals.totalTarget)}
+              </p>
+              <p className="text-xs text-ink-subtle mt-0.5 tabular-nums">
+                {sinkingFunds.length} pos amplop cadangan aktif
+              </p>
+            </div>
+            <div>
+              <p className="text-xs font-medium text-ink-subtle">Dana Sudah Tersisih</p>
+              <p className="text-xl font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-400 mt-1">
+                {formatRupiah(sinkingTotals.totalSaved)}
+              </p>
+              <p className="text-xs text-ink-subtle mt-0.5 tabular-nums">
+                Sisa kebutuhan {formatRupiah(Math.max(0, sinkingTotals.totalTarget - sinkingTotals.totalSaved))}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs font-medium text-ink-subtle">Total Sisihan Bulanan Ideal</p>
+              <p className="text-xl font-bold font-mono tabular-nums text-brand-ink mt-1">
+                {formatRupiah(sinkingTotals.totalMonthly)}
+                <span className="text-xs font-normal text-ink-subtle"> / bln</span>
+              </p>
+              <p className="text-xs text-ink-subtle mt-0.5">
+                Cicil tiap bulan agar biaya tahunan terasa ringan
+              </p>
+            </div>
+          </section>
+
+          {showSinkForm && (
+            <form
+              onSubmit={handleSaveSinkingSubmit}
+              className="bg-surface border border-line rounded-xl p-5 sm:p-6 space-y-4"
+            >
+              <div className="flex items-center justify-between border-b border-line-subtle pb-3">
+                <h3 className="text-sm font-semibold text-ink">
+                  {editingSinkId ? 'Ubah Amplop Sinking Fund' : 'Buat Amplop Sinking Fund Baru'}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setShowSinkForm(false)}
+                  className="text-xs text-ink-subtle hover:text-ink"
+                >
+                  Tutup
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-ink-muted">Nama Amplop / Kebutuhan</label>
+                  <input
+                    type="text"
+                    required
+                    value={sinkTitle}
+                    onChange={(e) => setSinkTitle(e.target.value)}
+                    placeholder="Mis. Pajak STNK Mobil & PBB"
+                    className="w-full px-3 py-2.5 min-h-[42px] text-sm text-ink bg-surface border border-line rounded-lg"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-ink-muted">Kategori Amplop</label>
+                  <select
+                    value={sinkCategory}
+                    onChange={(e) => setSinkCategory(e.target.value as SinkingFundCategory)}
+                    className="w-full px-3 py-2.5 min-h-[42px] text-sm text-ink bg-surface border border-line rounded-lg"
+                  >
+                    {SINKING_FUND_CATEGORIES.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-ink-muted">Target Dana Total (Rp)</label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    required
+                    value={
+                      sinkTargetInput
+                        ? new Intl.NumberFormat('id-ID').format(Number(sinkTargetInput.replace(/[^\d]/g, '') || '0'))
+                        : ''
+                    }
+                    onChange={(e) => setSinkTargetInput(e.target.value.replace(/[^\d]/g, ''))}
+                    placeholder="2.400.000"
+                    className="w-full px-3 py-2.5 min-h-[42px] font-mono text-sm text-ink bg-surface border border-line rounded-lg"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-ink-muted">Dana Sudah Ada (Rp)</label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={
+                      sinkSavedInput
+                        ? new Intl.NumberFormat('id-ID').format(Number(sinkSavedInput.replace(/[^\d]/g, '') || '0'))
+                        : ''
+                    }
+                    onChange={(e) => setSinkSavedInput(e.target.value.replace(/[^\d]/g, ''))}
+                    placeholder="0"
+                    className="w-full px-3 py-2.5 min-h-[42px] font-mono text-sm text-ink bg-surface border border-line rounded-lg"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-ink-muted">Sisihan per Bulan (Rp)</label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={
+                      sinkMonthlyInput
+                        ? new Intl.NumberFormat('id-ID').format(Number(sinkMonthlyInput.replace(/[^\d]/g, '') || '0'))
+                        : ''
+                    }
+                    onChange={(e) => setSinkMonthlyInput(e.target.value.replace(/[^\d]/g, ''))}
+                    placeholder="Otomatis jika kosong"
+                    className="w-full px-3 py-2.5 min-h-[42px] font-mono text-sm text-ink bg-surface border border-line rounded-lg"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-ink-muted">Bulan Kebutuhan (Opsional)</label>
+                  <input
+                    type="month"
+                    value={sinkTargetMonth}
+                    onChange={(e) => setSinkTargetMonth(e.target.value)}
+                    className="w-full px-3 py-2.5 min-h-[42px] font-mono text-sm text-ink bg-surface border border-line rounded-lg"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-medium text-ink-muted">Catatan (Opsional)</label>
+                <input
+                  type="text"
+                  value={sinkNotes}
+                  onChange={(e) => setSinkNotes(e.target.value)}
+                  placeholder="Mis. Jatuh tempo tiap bulan Oktober"
+                  className="w-full px-3 py-2.5 min-h-[42px] text-sm text-ink bg-surface border border-line rounded-lg"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setShowSinkForm(false)}
+                  className="px-4 py-2 min-h-[40px] text-xs font-medium text-ink bg-surface border border-line rounded-lg"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 min-h-[40px] text-xs font-semibold text-white bg-brand hover:bg-brand-hover rounded-lg"
+                >
+                  Simpan Amplop
+                </button>
+              </div>
+            </form>
+          )}
+
+          {sinkingFunds.length === 0 ? (
+            <section className="bg-surface border border-line rounded-xl p-10 text-center space-y-4">
+              <Archive className="w-8 h-8 text-brand mx-auto" />
+              <div className="space-y-1 max-w-md mx-auto">
+                <h3 className="text-sm font-semibold text-ink">Belum Ada Amplop Sinking Fund</h3>
+                <p className="text-xs text-ink-subtle leading-relaxed">
+                  Siapkan amplop dana cadangan bulanan untuk biaya tahunan yang pasti datang seperti Pajak STNK, PBB, Qurban, Servis Kendaraan, atau Daftar Ulang Sekolah.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                {onSeedSampleSinkingFunds && (
+                  <button
+                    type="button"
+                    onClick={() => onSeedSampleSinkingFunds(buildSampleSinkingFunds())}
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 min-h-[42px] text-xs font-medium text-ink bg-surface-muted hover:opacity-90 rounded-lg"
+                  >
+                    <Sparkles className="w-4 h-4 text-brand" />
+                    <span>Muat 4 Contoh Amplop Keluarga</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={openNewSinkingForm}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 min-h-[42px] text-xs font-semibold text-white bg-brand hover:bg-brand-hover rounded-lg"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Buat Amplop Pertama</span>
+                </button>
+              </div>
+            </section>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              {sinkingFunds.map((sf) => {
+                const pct = sf.targetAmount > 0 ? Math.min(100, (sf.savedAmount / sf.targetAmount) * 100) : 0;
+                const remaining = Math.max(0, sf.targetAmount - sf.savedAmount);
+                const monthsLeft = sf.targetMonth ? calculateMonthsRemaining(sf.targetMonth) || 12 : 12;
+                const monthlySuggest =
+                  sf.monthlyAllocation > 0
+                    ? sf.monthlyAllocation
+                    : Math.ceil(remaining / monthsLeft);
+                const contributedThisMonth = sf.lastContributedMonth === currentMonthKey;
+                const isFull = sf.savedAmount >= sf.targetAmount;
+
+                return (
+                  <div
+                    key={sf.id}
+                    className="bg-surface border border-line rounded-xl p-5 space-y-4 flex flex-col justify-between"
+                  >
+                    <div className="space-y-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-xs text-ink-subtle">
+                            {sf.category}
+                            {sf.targetMonth ? ` · Target ${formatMonthLabel(sf.targetMonth)}` : ''}
+                          </p>
+                          <h3 className="text-base font-semibold text-ink truncate mt-0.5">{sf.title}</h3>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => openEditSinkingForm(sf)}
+                            className="p-2 text-ink-subtle hover:text-ink rounded-lg"
+                            aria-label={`Ubah ${sf.title}`}
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          {onDeleteSinkingFund && (
+                            <button
+                              type="button"
+                              onClick={() => onDeleteSinkingFund(sf.id)}
+                              className="p-2 text-ink-subtle hover:text-red-600 dark:hover:text-red-400 rounded-lg"
+                              aria-label={`Hapus ${sf.title}`}
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="flex items-baseline justify-between gap-2 text-xs tabular-nums">
+                          <span className="font-mono text-sm font-bold text-ink">
+                            {formatRupiah(sf.savedAmount)}
+                          </span>
+                          <span className="font-mono text-ink-subtle">
+                            dari {formatRupiah(sf.targetAmount)} ({pct.toFixed(0)}%)
+                          </span>
+                        </div>
+                        <div className="h-2 w-full bg-surface-muted rounded-full overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all ${
+                              isFull ? 'bg-emerald-600' : 'bg-brand'
+                            }`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="text-xs text-ink-muted space-y-1">
+                        {isFull ? (
+                          <p className="text-emerald-700 dark:text-emerald-400 font-medium">
+                            Dana amplop ini sudah terkumpul penuh dan siap dipakai saat jatuh tempo!
+                          </p>
+                        ) : (
+                          <p className="tabular-nums">
+                            Kurang <strong className="font-mono text-ink">{formatRupiah(remaining)}</strong> · Sisihan{' '}
+                            <strong className="font-mono text-brand-ink">{formatRupiah(monthlySuggest)}/bln</strong>
+                          </p>
+                        )}
+                        {sf.notes && <p className="text-[11px] text-ink-subtle">{sf.notes}</p>}
+                      </div>
+                    </div>
+
+                    {!isFull && (
+                      <div className="pt-3 border-t border-line-subtle flex flex-wrap items-center justify-between gap-2">
+                        {contributedThisMonth ? (
+                          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                            <CheckCircle2 className="w-4 h-4" />
+                            <span>Sudah disisihkan bulan ini</span>
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleContributeSinkingThisMonth(sf, false)}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[38px] text-xs font-semibold text-white bg-brand hover:bg-brand-hover rounded-lg"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            <span>Sisihkan {formatRupiah(monthlySuggest)}</span>
+                          </button>
+                        )}
+
+                        {onRecordSinkingToLedger && (
+                          <button
+                            type="button"
+                            onClick={() => handleContributeSinkingThisMonth(sf, true)}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[38px] text-xs font-medium text-brand-ink bg-brand-soft hover:opacity-90 rounded-lg"
+                          >
+                            <Receipt className="w-3.5 h-3.5" />
+                            <span>Sisihkan & Catat Kas</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
@@ -381,87 +962,288 @@ export function GoalsView({
           </div>
 
           {simKind === 'education' && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="sm:col-span-2 space-y-1">
-                  <label className="block text-xs font-medium text-ink-muted">
-                    Nama Rencana Pendidikan
-                  </label>
-                  <input
-                    type="text"
-                    value={eduTitle}
-                    onChange={(e) => setEduTitle(e.target.value)}
-                    className="w-full px-3 py-2 min-h-[42px] text-sm text-ink bg-surface border border-line rounded-lg"
-                  />
+            <div className="space-y-6">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                <div className="lg:col-span-7 space-y-4">
+                  <div className="space-y-1.5">
+                    <p className="text-xs font-medium text-ink-muted">Pilih Preset Jenjang Pendidikan</p>
+                    <div className="flex flex-wrap gap-2">
+                      {(
+                        [
+                          ['tk', 'TK / PAUD'],
+                          ['sd', 'SD'],
+                          ['smp', 'SMP'],
+                          ['sma', 'SMA / SMK'],
+                          ['kuliah', 'Kuliah S1'],
+                        ] as const
+                      ).map(([stageKey, stageLabel]) => (
+                        <button
+                          key={stageKey}
+                          type="button"
+                          onClick={() => applyEducationPreset(stageKey)}
+                          className={`px-3 py-1.5 min-h-[34px] text-xs font-medium rounded-lg border transition-colors ${
+                            eduStage === stageKey
+                              ? 'border-brand bg-brand-soft text-brand-ink'
+                              : 'border-line text-ink-muted hover:text-ink'
+                          }`}
+                        >
+                          {stageLabel}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="sm:col-span-2 space-y-1">
+                      <label className="block text-xs font-medium text-ink-muted">
+                        Nama Rencana Pendidikan
+                      </label>
+                      <input
+                        type="text"
+                        value={eduTitle}
+                        onChange={(e) => setEduTitle(e.target.value)}
+                        className="w-full px-3 py-2 min-h-[42px] text-sm text-ink bg-surface border border-line rounded-lg"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="block text-xs font-medium text-ink-muted">
+                        Usia Anak Sekarang (Thn)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={20}
+                        value={eduChildAge}
+                        onChange={(e) => handleSyncYearsFromAges(e.target.value, eduEntryAge)}
+                        className="w-full px-3 py-2 min-h-[42px] font-mono text-sm text-ink bg-surface border border-line rounded-lg"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="block text-xs font-medium text-ink-muted">
+                        Usia Target Masuk Sekolah (Thn)
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={25}
+                        value={eduEntryAge}
+                        onChange={(e) => handleSyncYearsFromAges(eduChildAge, e.target.value)}
+                        className="w-full px-3 py-2 min-h-[42px] font-mono text-sm text-ink bg-surface border border-line rounded-lg"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="block text-xs font-medium text-ink-muted">
+                        Biaya Masuk Saat Ini (Rp)
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={eduCurrentCost}
+                        onChange={(e) => setEduCurrentCost(e.target.value.replace(/[^\d]/g, ''))}
+                        className="w-full px-3 py-2 min-h-[42px] font-mono text-sm text-ink bg-surface border border-line rounded-lg"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="block text-xs font-medium text-ink-muted">
+                        Dana Tersedia Saat Ini (Rp)
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={eduCurrentSavedInput}
+                        onChange={(e) => setEduCurrentSavedInput(e.target.value.replace(/[^\d]/g, ''))}
+                        className="w-full px-3 py-2 min-h-[42px] font-mono text-sm text-ink bg-surface border border-line rounded-lg"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="block text-xs font-medium text-ink-muted">
+                        Waktu Persiapan (Tahun)
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={25}
+                        value={eduYearsLeft}
+                        onChange={(e) => setEduYearsLeft(e.target.value)}
+                        className="w-full px-3 py-2 min-h-[42px] font-mono text-sm text-ink bg-surface border border-line rounded-lg"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="block text-xs font-medium text-ink-muted">
+                        Asumsi Inflasi Pendidikan (% / thn)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={30}
+                        step="0.5"
+                        value={eduInflationPct}
+                        onChange={(e) => setEduInflationPct(e.target.value)}
+                        className="w-full px-3 py-2 min-h-[42px] font-mono text-sm text-ink bg-surface border border-line rounded-lg"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2 space-y-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="block text-xs font-medium text-ink-muted">
+                          Estimasi Imbal Hasil Tabungan / Investasi (% / thn)
+                        </label>
+                        <div className="flex flex-wrap gap-1.5">
+                          {(
+                            [
+                              ['5', '5% Deposito'],
+                              ['7', '7% RDPT/SBN'],
+                              ['10', '10% Campuran'],
+                            ] as const
+                          ).map(([rateVal, rateLabel]) => (
+                            <button
+                              key={rateVal}
+                              type="button"
+                              onClick={() => setEduReturnPct(rateVal)}
+                              className={`px-2 py-1 text-[11px] font-medium rounded border transition-colors ${
+                                eduReturnPct === rateVal
+                                  ? 'border-brand bg-brand-soft text-brand-ink'
+                                  : 'border-line text-ink-subtle hover:text-ink'
+                              }`}
+                            >
+                              {rateLabel}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <input
+                        type="number"
+                        min={0}
+                        max={30}
+                        step="0.5"
+                        value={eduReturnPct}
+                        onChange={(e) => setEduReturnPct(e.target.value)}
+                        className="w-full px-3 py-2 min-h-[42px] font-mono text-sm text-ink bg-surface border border-line rounded-lg"
+                      />
+                    </div>
+                  </div>
                 </div>
-                <div className="space-y-1">
-                  <label className="block text-xs font-medium text-ink-muted">
-                    Biaya Masuk Saat Ini (Rp)
-                  </label>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    value={eduCurrentCost}
-                    onChange={(e) => setEduCurrentCost(e.target.value.replace(/[^\d]/g, ''))}
-                    className="w-full px-3 py-2 min-h-[42px] font-mono text-sm text-ink bg-surface border border-line rounded-lg"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="block text-xs font-medium text-ink-muted">
-                    Waktu Persiapan (Tahun)
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={25}
-                    value={eduYearsLeft}
-                    onChange={(e) => setEduYearsLeft(e.target.value)}
-                    className="w-full px-3 py-2 min-h-[42px] font-mono text-sm text-ink bg-surface border border-line rounded-lg"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="block text-xs font-medium text-ink-muted">
-                    Asumsi Inflasi Pendidikan (% / tahun)
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={30}
-                    step="0.5"
-                    value={eduInflationPct}
-                    onChange={(e) => setEduInflationPct(e.target.value)}
-                    className="w-full px-3 py-2 min-h-[42px] font-mono text-sm text-ink bg-surface border border-line rounded-lg"
-                  />
+
+                <div className="lg:col-span-5 bg-surface-hover border border-line rounded-xl p-5 space-y-4">
+                  <div className="space-y-1">
+                    <p className="text-xs text-ink-subtle">
+                      Perkiraan Biaya {eduYears} Tahun Lagi (Inflasi {eduInflationPct}%)
+                    </p>
+                    <p className="text-2xl font-bold font-mono tabular-nums text-ink">
+                      {formatRupiah(eduFutureCost)}
+                    </p>
+                  </div>
+
+                  <div className="pt-3 border-t border-line-subtle space-y-2 text-xs">
+                    <div className="flex justify-between gap-2">
+                      <span className="text-ink-subtle">Nilai Dana Awal Saat Masuk ({eduReturnPct}%/thn)</span>
+                      <span className="font-mono tabular-nums font-medium text-ink">
+                        {formatRupiah(eduExistingFv)}
+                      </span>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-ink-subtle">Kekurangan Target Masa Depan</span>
+                      <span className="font-mono tabular-nums font-semibold text-ink">
+                        {formatRupiah(eduRemainingFutureGap)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="pt-3 border-t border-line-subtle space-y-1.5">
+                    <p className="text-xs text-ink-subtle">
+                      Sisihan Investasi Disarankan ({eduTotalMonths} bulan)
+                    </p>
+                    <p className="text-xl font-bold font-mono tabular-nums text-brand-ink">
+                      {formatRupiah(eduMonthlyInvestNeed)} / bulan
+                    </p>
+                    {eduMonthlyCashNeed > eduMonthlyInvestNeed && (
+                      <p className="text-[11px] text-emerald-700 dark:text-emerald-400">
+                        Hemat{' '}
+                        <span className="font-mono font-semibold tabular-nums">
+                          {formatRupiah(eduMonthlyCashNeed - eduMonthlyInvestNeed)}/bln
+                        </span>{' '}
+                        dibanding menabung tunai tanpa imbal hasil ({formatRupiah(eduMonthlyCashNeed)}/bln).
+                      </p>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleSaveSimGoal(
+                        eduTitle.trim() || 'Dana Pendidikan',
+                        'Pendidikan',
+                        eduFutureCost,
+                        eduYears,
+                        eduExistingSaved,
+                        '',
+                        `Simulasi inflasi ${eduInflationPct}%/thn · target hasil ${eduReturnPct}%/thn · saran ${formatRupiah(eduMonthlyInvestNeed)}/bln`,
+                      )
+                    }
+                    className="w-full py-2.5 min-h-[42px] text-xs font-semibold text-white bg-brand hover:bg-brand-hover rounded-lg"
+                  >
+                    Jadikan Target Tabungan
+                  </button>
                 </div>
               </div>
 
-              <div className="lg:col-span-5 bg-surface-hover border border-line rounded-xl p-5 space-y-4">
-                <div className="space-y-1">
-                  <p className="text-xs text-ink-subtle">
-                    Perkiraan Biaya {eduYears} Tahun Lagi
-                  </p>
-                  <p className="text-2xl font-bold font-mono tabular-nums text-ink">
-                    {formatRupiah(eduFutureCost)}
-                  </p>
+              {/* Year-by-Year Projection Table */}
+              {eduYearlyProjection.length > 0 && (
+                <div className="space-y-2 pt-2 border-t border-line-subtle">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="text-xs font-semibold text-ink">
+                      Proyeksi Pertumbuhan Dana Tahun ke Tahun
+                    </h4>
+                    <span className="text-[11px] text-ink-subtle">
+                      Asumsi setoran tetap {formatRupiah(eduMonthlyInvestNeed)}/bln + hasil {eduReturnPct}%/thn
+                    </span>
+                  </div>
+                  <div className="overflow-x-auto max-h-60">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="border-b border-line bg-surface-hover text-[11px] font-medium text-ink-subtle">
+                          <th className="py-2 px-3">Tahun ke-</th>
+                          <th className="py-2 px-3 text-right">Total Setoran Pokok</th>
+                          <th className="py-2 px-3 text-right">Proyeksi Saldo</th>
+                          <th className="py-2 px-3 text-right">Biaya Tahun Tsb</th>
+                          <th className="py-2 px-3 text-right">Pencapaian</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-line-subtle">
+                        {eduYearlyProjection.map((row) => {
+                          const pctVsFinal =
+                            eduFutureCost > 0
+                              ? Math.min(100, Math.round((row.projectedBalance / eduFutureCost) * 100))
+                              : 100;
+                          return (
+                            <tr key={row.year}>
+                              <td className="py-2 px-3 font-mono font-medium text-ink">Tahun {row.year}</td>
+                              <td className="py-2 px-3 text-right font-mono tabular-nums text-ink-muted">
+                                {formatRupiah(row.principalPaid)}
+                              </td>
+                              <td className="py-2 px-3 text-right font-mono font-semibold tabular-nums text-brand-ink">
+                                {formatRupiah(row.projectedBalance)}
+                              </td>
+                              <td className="py-2 px-3 text-right font-mono tabular-nums text-ink-subtle">
+                                {formatRupiah(row.inflatedCost)}
+                              </td>
+                              <td className="py-2 px-3 text-right font-mono tabular-nums text-ink">
+                                {pctVsFinal}%
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
-                <div className="pt-3 border-t border-line-subtle space-y-1">
-                  <p className="text-xs text-ink-subtle">
-                    Sisihan Tabungan yang Disarankan ({eduYears * 12} bulan)
-                  </p>
-                  <p className="text-lg font-bold font-mono tabular-nums text-brand-ink">
-                    {formatRupiah(eduMonthlyNeed)} / bulan
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleSaveSimGoal(eduTitle.trim() || 'Dana Pendidikan', 'Pendidikan', eduFutureCost, eduYears)
-                  }
-                  className="w-full py-2.5 min-h-[42px] text-xs font-semibold text-white bg-brand hover:bg-brand-hover rounded-lg"
-                >
-                  Jadikan Target Tabungan
-                </button>
-              </div>
+              )}
             </div>
           )}
 
@@ -515,6 +1297,30 @@ export function GoalsView({
                     ))}
                   </div>
                 </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs font-medium text-ink-muted">
+                      Rencana Sisihan Dana Darurat / Bulan (Rp)
+                    </label>
+                    {ledgerMonthlySurplus > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setEmgMonthlySaveInput(String(ledgerMonthlySurplus))}
+                        className="text-xs font-medium text-brand-ink hover:underline"
+                      >
+                        Pakai Surplus Kas ({formatRupiah(ledgerMonthlySurplus)})
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={emgMonthlySaveInput}
+                    onChange={(e) => setEmgMonthlySaveInput(e.target.value.replace(/[^\d]/g, ''))}
+                    className="w-full px-3 py-2 min-h-[42px] font-mono text-sm text-ink bg-surface border border-line rounded-lg"
+                  />
+                </div>
               </div>
 
               <div className="lg:col-span-5 bg-surface-hover border border-line rounded-xl p-5 space-y-4">
@@ -524,7 +1330,25 @@ export function GoalsView({
                     {formatRupiah(emgTarget)}
                   </p>
                 </div>
-                <div className="pt-3 border-t border-line-subtle space-y-1 text-xs">
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-ink-subtle">Tingkat Kesiapan Saat Ini</span>
+                    <span className="font-mono font-semibold tabular-nums text-brand-ink">
+                      {emgReadinessPct}%
+                    </span>
+                  </div>
+                  <div className="h-2 w-full bg-surface-muted rounded-full overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all ${
+                        emgReadinessPct >= 100 ? 'bg-emerald-600' : 'bg-brand'
+                      }`}
+                      style={{ width: `${emgReadinessPct}%` }}
+                    />
+                  </div>
+                </div>
+
+                <div className="pt-3 border-t border-line-subtle space-y-1.5 text-xs">
                   <div className="flex justify-between">
                     <span className="text-ink-subtle">Saldo Sumber Dana Saat Ini</span>
                     <span className="font-mono tabular-nums font-medium text-ink">
@@ -537,11 +1361,32 @@ export function GoalsView({
                       {emgGap === 0 ? 'Sudah Terpenuhi' : formatRupiah(emgGap)}
                     </span>
                   </div>
+                  <div className="flex justify-between">
+                    <span className="text-ink-subtle">Estimasi Tercapai</span>
+                    <span className="font-mono tabular-nums font-medium text-ink">
+                      {emgGap === 0
+                        ? 'Siap Sekarang'
+                        : emgMonthsToGoal !== null
+                          ? `${emgMonthsToGoal} bln (${formatMonthLabel(emgTargetMonthKey)})`
+                          : 'Isi nominal sisihan'}
+                    </span>
+                  </div>
                 </div>
+
                 <button
                   type="button"
                   onClick={() =>
-                    handleSaveSimGoal(`Dana Darurat ${emgMultiplier} Bulan`, 'Dana Darurat', emgTarget, 1)
+                    handleSaveSimGoal(
+                      `Dana Darurat ${emgMultiplier} Bulan`,
+                      'Dana Darurat',
+                      emgTarget,
+                      1,
+                      Math.min(emgTarget, totalCashBalance),
+                      emgTargetMonthKey,
+                      emgMonthlySave > 0
+                        ? `Target sisihan ${formatRupiah(emgMonthlySave)}/bln`
+                        : 'Dibuat dari Simulasi Dana Darurat',
+                    )
                   }
                   className="w-full py-2.5 min-h-[42px] text-xs font-semibold text-white bg-brand hover:bg-brand-hover rounded-lg"
                 >

@@ -1,11 +1,15 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDownLeft,
   ArrowUpRight,
+  Check,
+  ChevronDown,
   Copy,
   Download,
+  FileSpreadsheet,
   Pencil,
   Plus,
+  Printer,
   Search,
   Trash2,
   Upload,
@@ -19,11 +23,13 @@ import {
   formatShortDate,
   INCOME_CATEGORIES,
 } from '../lib/constants';
+import { exportLedgerToCsv, exportLedgerToExcel } from '../lib/ledgerExport';
 import { FundingSource, LayoutMode, TransactionItem, TransactionType } from '../types/finance';
 
 interface LedgerViewProps {
   layout: LayoutMode;
   monthKey: string;
+  familyName?: string;
   transactions: TransactionItem[];
   fundingSources: FundingSource[];
   memberOptions?: string[];
@@ -34,11 +40,13 @@ interface LedgerViewProps {
   onEditTransaction: (tx: TransactionItem) => void;
   onDuplicateTransaction?: (tx: TransactionItem) => void;
   onDeleteTransaction: (tx: TransactionItem) => void;
+  onOpenMonthlyPdfReport?: () => void;
 }
 
 export function LedgerView({
   layout,
   monthKey,
+  familyName,
   transactions,
   fundingSources,
   memberOptions,
@@ -49,17 +57,41 @@ export function LedgerView({
   onEditTransaction,
   onDuplicateTransaction,
   onDeleteTransaction,
+  onOpenMonthlyPdfReport,
 }: LedgerViewProps) {
   const [searchTerm, setSearchTerm] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | 'income' | 'expense'>('all');
   const [categoryFilter, setCategoryFilter] = useState<string>(initialCategoryFilter || 'all');
+  const [subCategoryFilter, setSubCategoryFilter] = useState<string>('all');
+  const [tagFilter, setTagFilter] = useState<string>('all');
   const [sourceFilter, setSourceFilter] = useState<string>('all');
   const [memberFilter, setMemberFilter] = useState<string>('all');
   const [scopeFilter, setScopeFilter] = useState<'month' | 'all'>('month');
   const [showMemberSummary, setShowMemberSummary] = useState(false);
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [exportNotice, setExportNotice] = useState<string | null>(null);
+  const exportMenuRef = useRef<HTMLDivElement | null>(null);
 
   const activeCategory = initialCategoryFilter || categoryFilter;
   const isCompact = layout === 'compact';
+
+  useEffect(() => {
+    if (!exportMenuOpen) return;
+    function handleOutsideClick(e: MouseEvent) {
+      if (exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
+        setExportMenuOpen(false);
+      }
+    }
+    function handleEscape(e: KeyboardEvent) {
+      if (e.key === 'Escape') setExportMenuOpen(false);
+    }
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [exportMenuOpen]);
 
   const allMemberChoices = useMemo(() => {
     const set = new Set<string>(
@@ -71,6 +103,27 @@ export function LedgerView({
     return Array.from(set);
   }, [memberOptions, transactions]);
 
+  const availableSubCategories = useMemo(() => {
+    const set = new Set<string>();
+    for (const tx of transactions) {
+      if (activeCategory !== 'all' && tx.category !== activeCategory) continue;
+      if (tx.subCategory?.trim()) set.add(tx.subCategory.trim());
+    }
+    return Array.from(set).sort();
+  }, [transactions, activeCategory]);
+
+  const availableTags = useMemo(() => {
+    const set = new Set<string>();
+    for (const tx of transactions) {
+      if (Array.isArray(tx.tags)) {
+        tx.tags.forEach((t) => {
+          if (t) set.add(t);
+        });
+      }
+    }
+    return Array.from(set).sort();
+  }, [transactions]);
+
   const filtered = useMemo(() => {
     const query = searchTerm.trim().toLowerCase();
     return [...transactions]
@@ -78,10 +131,16 @@ export function LedgerView({
         if (scopeFilter === 'month' && !tx.transactionDate.startsWith(monthKey)) return false;
         if (typeFilter !== 'all' && tx.type !== typeFilter) return false;
         if (activeCategory !== 'all' && tx.category !== activeCategory) return false;
+        if (subCategoryFilter !== 'all' && (tx.subCategory || '') !== subCategoryFilter) {
+          return false;
+        }
+        if (tagFilter !== 'all' && !(tx.tags || []).includes(tagFilter)) return false;
         if (sourceFilter !== 'all' && tx.fundingSourceId !== sourceFilter) return false;
         if (memberFilter !== 'all' && tx.memberName !== memberFilter) return false;
         if (query) {
-          const hay = `${tx.description} ${tx.category} ${tx.fundingSourceName} ${tx.memberName}`.toLowerCase();
+          const tagsText = Array.isArray(tx.tags) ? tx.tags.map((t) => `#${t}`).join(' ') : '';
+          const hay =
+            `${tx.description} ${tx.category} ${tx.subCategory || ''} ${tagsText} ${tx.fundingSourceName} ${tx.memberName}`.toLowerCase();
           if (!hay.includes(query)) return false;
         }
         return true;
@@ -93,6 +152,8 @@ export function LedgerView({
     monthKey,
     typeFilter,
     activeCategory,
+    subCategoryFilter,
+    tagFilter,
     sourceFilter,
     memberFilter,
     searchTerm,
@@ -120,41 +181,56 @@ export function LedgerView({
     .filter((t) => t.type === 'expense')
     .reduce((sum, t) => sum + t.amount, 0);
 
+  const monthlyArchiveTransactions = useMemo(
+    () =>
+      transactions
+        .filter((tx) => tx.transactionDate.startsWith(monthKey))
+        .sort((a, b) => b.transactionDate.localeCompare(a.transactionDate)),
+    [transactions, monthKey],
+  );
+
+  const hasCustomFilterActive =
+    scopeFilter === 'all' ||
+    typeFilter !== 'all' ||
+    activeCategory !== 'all' ||
+    subCategoryFilter !== 'all' ||
+    tagFilter !== 'all' ||
+    sourceFilter !== 'all' ||
+    memberFilter !== 'all' ||
+    searchTerm.trim().length > 0;
+
   function handleCategoryChange(val: string) {
     onClearInitialCategory();
     setCategoryFilter(val);
+    setSubCategoryFilter('all');
   }
 
-  function handleExportCsv() {
-    const headers = [
-      'Tanggal',
-      'Jenis',
-      'Kategori',
-      'Sumber Dana',
-      'Anggota',
-      'Keterangan',
-      'Nominal (Rp)',
-    ];
-    const escapeCell = (val: string | number) => `"${String(val).replace(/"/g, '""')}"`;
-    const rows = filtered.map((tx) => [
-      tx.transactionDate,
-      tx.type === 'income' ? 'Pemasukan' : 'Pengeluaran',
-      tx.category,
-      tx.fundingSourceName,
-      tx.memberName,
-      tx.description,
-      tx.type === 'income' ? tx.amount : -tx.amount,
-    ]);
-    const csv = [headers.map(escapeCell).join(','), ...rows.map((r) => r.map(escapeCell).join(','))].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `kas-keluarga-${scopeFilter === 'month' ? monthKey : 'semua'}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+  async function triggerExport(format: 'csv' | 'excel', scope: 'month' | 'filtered') {
+    const items = scope === 'month' ? monthlyArchiveTransactions : filtered;
+    if (items.length === 0) return;
+    const periodLabel =
+      scope === 'month'
+        ? formatMonthLabel(monthKey)
+        : scopeFilter === 'month'
+          ? `${formatMonthLabel(monthKey)} (Terfilter)`
+          : 'Semua Periode (Terfilter)';
+    const filenameSlug =
+      scope === 'month'
+        ? monthKey
+        : scopeFilter === 'month'
+          ? `${monthKey}-terfilter`
+          : 'semua-waktu';
+
+    const filename =
+      format === 'excel'
+        ? await exportLedgerToExcel(items, { periodLabel, filenameSlug, familyName })
+        : exportLedgerToCsv(items, { periodLabel, filenameSlug, familyName });
+
+    setExportMenuOpen(false);
+    setExportNotice(`Arsip ${filename} (${items.length} transaksi) berhasil diunduh.`);
+    window.setTimeout(() => {
+      setExportNotice((prev) => (prev && prev.includes(filename) ? null : prev));
+    }, 5000);
   }
 
   return (
@@ -221,15 +297,115 @@ export function LedgerView({
               <Upload className="w-3.5 h-3.5" />
               <span>Impor CSV / Marketplace</span>
             </button>
-            <button
-              type="button"
-              onClick={handleExportCsv}
-              disabled={filtered.length === 0}
-              className="inline-flex items-center gap-2 px-3.5 py-2 min-h-[40px] text-xs font-medium text-ink bg-surface border border-line rounded-lg hover:bg-surface-hover disabled:opacity-50 transition-colors whitespace-nowrap"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Unduh CSV</span>
-            </button>
+
+            <div ref={exportMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setExportMenuOpen((prev) => !prev)}
+                disabled={
+                  monthlyArchiveTransactions.length === 0 &&
+                  filtered.length === 0 &&
+                  !onOpenMonthlyPdfReport
+                }
+                aria-expanded={exportMenuOpen}
+                aria-haspopup="menu"
+                className="inline-flex items-center gap-2 px-3.5 py-2 min-h-[40px] text-xs font-medium text-ink bg-surface border border-line rounded-lg hover:bg-surface-hover disabled:opacity-50 transition-colors whitespace-nowrap"
+              >
+                <Download className="w-3.5 h-3.5 text-brand" />
+                <span>Ekspor / Cetak PDF</span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 text-ink-subtle transition-transform ${
+                    exportMenuOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+
+              {exportMenuOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 mt-1.5 w-72 bg-surface border border-line rounded-xl shadow-xl p-2 z-30 space-y-1.5"
+                >
+                  <p className="px-2 pt-0.5 text-[11px] font-semibold text-ink-subtle">
+                    Arsip Bulanan · {formatMonthLabel(monthKey)} ({monthlyArchiveTransactions.length} trx)
+                  </p>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={monthlyArchiveTransactions.length === 0}
+                    onClick={() => triggerExport('excel', 'month')}
+                    className="w-full flex items-center justify-between gap-2 px-2.5 py-2 min-h-[38px] text-xs font-medium text-ink hover:bg-surface-hover rounded-lg disabled:opacity-40 transition-colors text-left"
+                  >
+                    <span className="flex items-center gap-2">
+                      <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      <span>Unduh Excel (.xlsx)</span>
+                    </span>
+                    <span className="text-[11px] text-ink-subtle font-mono">2 Sheet</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={monthlyArchiveTransactions.length === 0}
+                    onClick={() => triggerExport('csv', 'month')}
+                    className="w-full flex items-center justify-between gap-2 px-2.5 py-2 min-h-[38px] text-xs font-medium text-ink hover:bg-surface-hover rounded-lg disabled:opacity-40 transition-colors text-left"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Download className="w-4 h-4 text-brand shrink-0" />
+                      <span>Unduh CSV (.csv)</span>
+                    </span>
+                    <span className="text-[11px] text-ink-subtle font-mono">UTF-8</span>
+                  </button>
+                  {onOpenMonthlyPdfReport && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setExportMenuOpen(false);
+                        onOpenMonthlyPdfReport();
+                      }}
+                      className="w-full flex items-center justify-between gap-2 px-2.5 py-2 min-h-[38px] text-xs font-medium text-brand-ink bg-brand-soft/70 hover:bg-brand-soft rounded-lg transition-colors text-left"
+                    >
+                      <span className="flex items-center gap-2">
+                        <Printer className="w-4 h-4 shrink-0" />
+                        <span>Cetak Laporan PDF</span>
+                      </span>
+                      <span className="text-[11px] font-mono">A4 + TTD</span>
+                    </button>
+                  )}
+
+                  {hasCustomFilterActive && filtered.length > 0 && (
+                    <>
+                      <div className="my-1 border-t border-line-subtle" />
+                      <p className="px-2 pt-0.5 text-[11px] font-semibold text-ink-subtle">
+                        Sesuai Filter Tampilan ({filtered.length} trx)
+                      </p>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => triggerExport('excel', 'filtered')}
+                        className="w-full flex items-center justify-between gap-2 px-2.5 py-2 min-h-[38px] text-xs font-medium text-ink hover:bg-surface-hover rounded-lg transition-colors text-left"
+                      >
+                        <span className="flex items-center gap-2">
+                          <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                          <span>Filter ke Excel (.xlsx)</span>
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => triggerExport('csv', 'filtered')}
+                        className="w-full flex items-center justify-between gap-2 px-2.5 py-2 min-h-[38px] text-xs font-medium text-ink hover:bg-surface-hover rounded-lg transition-colors text-left"
+                      >
+                        <span className="flex items-center gap-2">
+                          <Download className="w-4 h-4 text-brand shrink-0" />
+                          <span>Filter ke CSV (.csv)</span>
+                        </span>
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+
             <button
               type="button"
               onClick={() => onOpenNewTransaction()}
@@ -241,6 +417,13 @@ export function LedgerView({
           </div>
         </div>
 
+        {exportNotice && (
+          <div className="flex items-center gap-2 text-xs font-medium text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 rounded-lg px-3.5 py-2">
+            <Check className="w-4 h-4 shrink-0" />
+            <span>{exportNotice}</span>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
           <div className="relative">
             <Search className="w-4 h-4 text-ink-subtle absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -248,7 +431,7 @@ export function LedgerView({
               type="search"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Cari keterangan atau anggota..."
+              placeholder="Cari keterangan, sub-kategori, atau #tag..."
               className="w-full pl-9 pr-3 py-2 min-h-[40px] text-sm text-ink bg-surface border border-line rounded-lg focus:outline-none focus:ring-2 focus:ring-brand/20 focus:border-brand"
             />
           </div>
@@ -304,6 +487,41 @@ export function LedgerView({
             ))}
           </select>
         </div>
+
+        {(availableSubCategories.length > 0 || availableTags.length > 0) && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+            {availableSubCategories.length > 0 && (
+              <select
+                aria-label="Filter sub-kategori"
+                value={subCategoryFilter}
+                onChange={(e) => setSubCategoryFilter(e.target.value)}
+                className="w-full px-3 py-2 min-h-[38px] text-xs text-ink border border-line rounded-lg bg-surface focus:outline-none focus:border-brand"
+              >
+                <option value="all">Semua Sub-Kategori</option>
+                {availableSubCategories.map((sub) => (
+                  <option key={sub} value={sub}>
+                    Sub: {sub}
+                  </option>
+                ))}
+              </select>
+            )}
+            {availableTags.length > 0 && (
+              <select
+                aria-label="Filter tag"
+                value={tagFilter}
+                onChange={(e) => setTagFilter(e.target.value)}
+                className="w-full px-3 py-2 min-h-[38px] text-xs font-mono text-ink border border-line rounded-lg bg-surface focus:outline-none focus:border-brand"
+              >
+                <option value="all">Semua #Tag</option>
+                {availableTags.map((t) => (
+                  <option key={t} value={t}>
+                    #{t}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+        )}
       </section>
 
       {/* Summary Strip for Filtered Results */}
@@ -392,6 +610,8 @@ export function LedgerView({
               Tidak ada transaksi yang sesuai dengan filter saat ini.
             </p>
             {(activeCategory !== 'all' ||
+              subCategoryFilter !== 'all' ||
+              tagFilter !== 'all' ||
               typeFilter !== 'all' ||
               searchTerm ||
               sourceFilter !== 'all' ||
@@ -402,6 +622,8 @@ export function LedgerView({
                   setSearchTerm('');
                   setTypeFilter('all');
                   handleCategoryChange('all');
+                  setSubCategoryFilter('all');
+                  setTagFilter('all');
                   setSourceFilter('all');
                   setMemberFilter('all');
                 }}
@@ -420,9 +642,17 @@ export function LedgerView({
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-ink truncate">{tx.description}</p>
-                      <p className="text-xs text-ink-subtle mt-0.5">
-                        {tx.category} · {tx.fundingSourceName}
+                      <p className="text-xs text-ink-subtle mt-0.5 truncate">
+                        {tx.category}
+                        {tx.subCategory ? ` · ${tx.subCategory}` : ''}
+                        {' · '}
+                        {tx.fundingSourceName}
                       </p>
+                      {Array.isArray(tx.tags) && tx.tags.length > 0 && (
+                        <p className="text-[11px] font-mono text-brand-ink mt-0.5 truncate">
+                          {tx.tags.map((t) => `#${t}`).join(' · ')}
+                        </p>
+                      )}
                     </div>
                     <span
                       className={`font-mono text-sm font-semibold tabular-nums whitespace-nowrap shrink-0 ${
@@ -521,10 +751,19 @@ export function LedgerView({
                         <p className="font-medium text-ink">{tx.description}</p>
                         <p className="text-xs text-ink-subtle">
                           {tx.type === 'income' ? 'Pemasukan' : 'Pengeluaran'}
+                          {Array.isArray(tx.tags) && tx.tags.length > 0 && (
+                            <span className="font-mono text-brand-ink">
+                              {' · '}
+                              {tx.tags.map((t) => `#${t}`).join(' · ')}
+                            </span>
+                          )}
                         </p>
                       </td>
                       <td className={`${isCompact ? 'py-2 px-3' : 'py-3 px-4'} text-ink-muted whitespace-nowrap`}>
-                        {tx.category}
+                        <span>{tx.category}</span>
+                        {tx.subCategory && (
+                          <p className="text-xs text-ink-subtle">{tx.subCategory}</p>
+                        )}
                       </td>
                       <td className={`${isCompact ? 'py-2 px-3' : 'py-3 px-4'} text-ink-subtle whitespace-nowrap`}>
                         {tx.fundingSourceName}

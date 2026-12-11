@@ -5,92 +5,44 @@
       "description": "Profil pengguna dan pengaturan nama keluarga.",
       "type": "object",
       "properties": {
-        "uid": {
-          "type": "string",
-          "description": "Firebase Auth UID pemilik akun",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "displayName": {
-          "type": "string",
-          "description": "Nama tampilan pengguna",
-          "minLength": 1,
-          "maxLength": 100
-        },
-        "email": {
-          "type": "string",
-          "format": "email",
-          "description": "Alamat email terverifikasi (PII)",
-          "minLength": 3,
-          "maxLength": 150
-        },
-        "familyName": {
-          "type": "string",
-          "description": "Nama keluarga atau rumah tangga",
-          "minLength": 1,
-          "maxLength": 100
-        },
-        "linkedSpreadsheetId": {
-          "type": "string",
-          "description": "ID Google Sheet terhubung untuk laporan keuangan",
-          "maxLength": 128
-        },
-        "linkedSpreadsheetTitle": {
-          "type": "string",
-          "description": "Judul file Google Sheet terhubung",
-          "maxLength": 120
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Waktu pembuatan profil (serverTimestamp)"
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Waktu pembaruan terakhir (serverTimestamp)"
-        }
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 150 },
+        "familyName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "linkedSpreadsheetId": { "type": "string", "maxLength": 128 },
+        "linkedSpreadsheetTitle": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "displayName", "email", "familyName", "createdAt", "updatedAt"]
+    },
+    "UserPreferences": {
+      "title": "UserPreferences",
+      "description": "Preferensi sinkronisasi harga emas, kurs mata uang, dan daftar anggota keluarga.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "goldPricePerGram": { "type": "number" },
+        "fxRates": { "type": "object", "description": "Peta kurs mata uang asing ke IDR" },
+        "familyCode": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "sharedOwnerUid": { "type": "string", "maxLength": 128 },
+        "collabMembers": { "type": "array", "description": "Daftar anggota keluarga maksimal 20" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "goldPricePerGram", "fxRates", "familyCode", "sharedOwnerUid", "collabMembers", "createdAt", "updatedAt"]
     },
     "FundingSource": {
       "title": "FundingSource",
       "description": "Rekening atau sumber dana keluarga (bank, tunai, e-wallet, tabungan).",
       "type": "object",
       "properties": {
-        "ownerId": {
-          "type": "string",
-          "description": "UID pemilik sumber dana",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "name": {
-          "type": "string",
-          "description": "Nama sumber dana atau rekening",
-          "minLength": 1,
-          "maxLength": 60
-        },
-        "accountType": {
-          "type": "string",
-          "description": "Jenis sumber dana",
-          "enum": ["bank", "cash", "ewallet", "savings"]
-        },
-        "initialBalance": {
-          "type": "number",
-          "description": "Saldo awal dalam Rupiah"
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Waktu dibuat (serverTimestamp)"
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Waktu diperbarui (serverTimestamp)"
-        }
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "accountType": { "type": "string", "enum": ["bank", "cash", "ewallet", "savings"] },
+        "initialBalance": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerId", "name", "accountType", "initialBalance", "createdAt", "updatedAt"]
     },
@@ -99,115 +51,32 @@
       "description": "Catatan pemasukan atau pengeluaran keluarga.",
       "type": "object",
       "properties": {
-        "ownerId": {
-          "type": "string",
-          "description": "UID pemilik transaksi",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "type": {
-          "type": "string",
-          "description": "Jenis transaksi (pemasukan atau pengeluaran)",
-          "enum": ["income", "expense"]
-        },
-        "category": {
-          "type": "string",
-          "description": "Kategori pemasukan atau pengeluaran",
-          "minLength": 1,
-          "maxLength": 60
-        },
-        "amount": {
-          "type": "number",
-          "description": "Nominal transaksi dalam Rupiah"
-        },
-        "fundingSourceId": {
-          "type": "string",
-          "description": "ID dokumen sumber dana terkait (atau string kosong jika umum)",
-          "maxLength": 128
-        },
-        "fundingSourceName": {
-          "type": "string",
-          "description": "Nama sumber dana saat transaksi dicatat",
-          "minLength": 1,
-          "maxLength": 60
-        },
-        "description": {
-          "type": "string",
-          "description": "Keterangan singkat transaksi",
-          "minLength": 1,
-          "maxLength": 160
-        },
-        "transactionDate": {
-          "type": "string",
-          "description": "Tanggal transaksi format YYYY-MM-DD",
-          "minLength": 10,
-          "maxLength": 10,
-          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
-        },
-        "memberName": {
-          "type": "string",
-          "description": "Anggota keluarga yang mencatat atau terkait",
-          "minLength": 1,
-          "maxLength": 60
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Waktu dibuat (serverTimestamp)"
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Waktu diperbarui (serverTimestamp)"
-        }
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["income", "expense"] },
+        "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "subCategory": { "type": "string", "maxLength": 60 },
+        "tags": { "type": "array", "description": "Maksimal 8 tag transaksi singkat" },
+        "amount": { "type": "number" },
+        "fundingSourceId": { "type": "string", "maxLength": 128 },
+        "fundingSourceName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "transactionDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "memberName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": [
-        "ownerId",
-        "type",
-        "category",
-        "amount",
-        "fundingSourceId",
-        "fundingSourceName",
-        "description",
-        "transactionDate",
-        "memberName",
-        "createdAt",
-        "updatedAt"
-      ]
+      "required": ["ownerId", "type", "category", "amount", "fundingSourceId", "fundingSourceName", "description", "transactionDate", "memberName", "createdAt", "updatedAt"]
     },
     "CategoryBudget": {
       "title": "CategoryBudget",
       "description": "Anggaran bulanan per kategori pengeluaran keluarga.",
       "type": "object",
       "properties": {
-        "ownerId": {
-          "type": "string",
-          "description": "UID pemilik anggaran",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "category": {
-          "type": "string",
-          "description": "Nama kategori pengeluaran",
-          "minLength": 1,
-          "maxLength": 60
-        },
-        "monthlyLimit": {
-          "type": "number",
-          "description": "Batas anggaran bulanan dalam Rupiah"
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Waktu dibuat (serverTimestamp)"
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Waktu diperbarui (serverTimestamp)"
-        }
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "monthlyLimit": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerId", "category", "monthlyLimit", "createdAt", "updatedAt"]
     },
@@ -216,89 +85,267 @@
       "description": "Jadwal pengingat tagihan dan pengeluaran rutin bulanan keluarga.",
       "type": "object",
       "properties": {
-        "ownerId": {
-          "type": "string",
-          "description": "UID pemilik pengingat",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "title": {
-          "type": "string",
-          "description": "Nama tagihan atau pengingat rutin",
-          "minLength": 1,
-          "maxLength": 80
-        },
-        "category": {
-          "type": "string",
-          "description": "Kategori pengeluaran terkait",
-          "minLength": 1,
-          "maxLength": 60
-        },
-        "amount": {
-          "type": "number",
-          "description": "Perkiraan nominal dalam Rupiah"
-        },
-        "dueDay": {
-          "type": "integer",
-          "description": "Tanggal jatuh tempo setiap bulan (1-31)"
-        },
-        "remindDaysBefore": {
-          "type": "integer",
-          "description": "Jumlah hari pengingat sebelum jatuh tempo (0-14)"
-        },
-        "fundingSourceId": {
-          "type": "string",
-          "description": "ID sumber dana default (atau string kosong)",
-          "maxLength": 128
-        },
-        "fundingSourceName": {
-          "type": "string",
-          "description": "Nama sumber dana default",
-          "minLength": 1,
-          "maxLength": 60
-        },
-        "isActive": {
-          "type": "boolean",
-          "description": "Status aktif pengingat"
-        },
-        "lastPaidMonth": {
-          "type": "string",
-          "description": "Bulan terakhir ditandai lunas format YYYY-MM atau string kosong",
-          "maxLength": 7,
-          "pattern": "^(\\d{4}-\\d{2})?$"
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Waktu dibuat (serverTimestamp)"
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Waktu diperbarui (serverTimestamp)"
-        }
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "amount": { "type": "number" },
+        "dueDay": { "type": "integer" },
+        "remindDaysBefore": { "type": "integer" },
+        "fundingSourceId": { "type": "string", "maxLength": 128 },
+        "fundingSourceName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "isActive": { "type": "boolean" },
+        "lastPaidMonth": { "type": "string", "maxLength": 7, "pattern": "^(\\d{4}-\\d{2})?$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": [
-        "ownerId",
-        "title",
-        "category",
-        "amount",
-        "dueDay",
-        "remindDaysBefore",
-        "fundingSourceId",
-        "fundingSourceName",
-        "isActive",
-        "lastPaidMonth",
-        "createdAt",
-        "updatedAt"
-      ]
+      "required": ["ownerId", "title", "category", "amount", "dueDay", "remindDaysBefore", "fundingSourceId", "fundingSourceName", "isActive", "lastPaidMonth", "createdAt", "updatedAt"]
+    },
+    "SavingsGoal": {
+      "title": "SavingsGoal",
+      "description": "Target tabungan keluarga.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "targetAmount": { "type": "number" },
+        "savedAmount": { "type": "number" },
+        "targetDate": { "type": "string", "maxLength": 7 },
+        "linkedSourceId": { "type": "string", "maxLength": 128 },
+        "notes": { "type": "string", "maxLength": 200 },
+        "createdAtStr": { "type": "string", "maxLength": 10 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "category", "targetAmount", "savedAmount", "targetDate", "linkedSourceId", "notes", "createdAtStr", "createdAt", "updatedAt"]
+    },
+    "FamilyDebt": {
+      "title": "FamilyDebt",
+      "description": "Catatan hutang dan piutang keluarga beserta riwayat cicilan.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kind": { "type": "string", "enum": ["debt", "receivable"] },
+        "counterparty": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "totalAmount": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "dueDate": { "type": "string", "maxLength": 10 },
+        "notes": { "type": "string", "maxLength": 200 },
+        "payments": { "type": "array" },
+        "createdAtStr": { "type": "string", "maxLength": 10 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "kind", "counterparty", "title", "totalAmount", "paidAmount", "dueDate", "notes", "payments", "createdAtStr", "createdAt", "updatedAt"]
+    },
+    "ShoppingItem": {
+      "title": "ShoppingItem",
+      "description": "Daftar belanja, keranjang supermarket, dan wishlist keluarga.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "estimatedPrice": { "type": "number" },
+        "actualPrice": { "type": "number" },
+        "quantity": { "type": "integer" },
+        "priority": { "type": "string", "enum": ["Penting", "Bulanan", "Wishlist"] },
+        "checked": { "type": "boolean" },
+        "inCart": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 160 },
+        "createdAtStr": { "type": "string", "maxLength": 10 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "category", "estimatedPrice", "actualPrice", "quantity", "priority", "checked", "inCart", "notes", "createdAtStr", "createdAt", "updatedAt"]
+    },
+    "FamilyAsset": {
+      "title": "FamilyAsset",
+      "description": "Daftar aset dan kekayaan bersih keluarga.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "estimatedValue": { "type": "number" },
+        "goldGrams": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 200 },
+        "updatedAtStr": { "type": "string", "maxLength": 10 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "category", "estimatedValue", "goldGrams", "notes", "updatedAtStr", "createdAt", "updatedAt"]
+    },
+    "TransferItem": {
+      "title": "TransferItem",
+      "description": "Catatan pindah dana antar sumber dana keluarga.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fromSourceId": { "type": "string", "maxLength": 128 },
+        "fromSourceName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "toSourceId": { "type": "string", "maxLength": 128 },
+        "toSourceName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "amount": { "type": "number" },
+        "transferDate": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "memberName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "notes": { "type": "string", "maxLength": 160 },
+        "createdAtStr": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "fromSourceId", "fromSourceName", "toSourceId", "toSourceName", "amount", "transferDate", "memberName", "notes", "createdAtStr", "createdAt", "updatedAt"]
+    },
+    "EventBudgetPlan": {
+      "title": "EventBudgetPlan",
+      "description": "Anggaran acara khusus, mudik, dan liburan keluarga.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 90 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "eventDate": { "type": "string", "maxLength": 10 },
+        "targetBudget": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 180 },
+        "items": { "type": "array" },
+        "createdAtStr": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "category", "eventDate", "targetBudget", "notes", "items", "createdAtStr", "createdAt", "updatedAt"]
+    },
+    "WarrantyItem": {
+      "title": "WarrantyItem",
+      "description": "Pelacak garansi elektronik, pajak STNK, SIM, dan asuransi.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "referenceNumber": { "type": "string", "maxLength": 80 },
+        "expiryDate": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "estimatedCost": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 180 },
+        "updatedAtStr": { "type": "string", "maxLength": 10 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "category", "referenceNumber", "expiryDate", "estimatedCost", "notes", "updatedAtStr", "createdAt", "updatedAt"]
+    },
+    "SinkingFund": {
+      "title": "SinkingFund",
+      "description": "Amplop dana cadangan tahunan (Sinking Fund).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "targetAmount": { "type": "number" },
+        "savedAmount": { "type": "number" },
+        "monthlyAllocation": { "type": "number" },
+        "targetMonth": { "type": "string", "maxLength": 7 },
+        "lastContributedMonth": { "type": "string", "maxLength": 7 },
+        "notes": { "type": "string", "maxLength": 180 },
+        "createdAtStr": { "type": "string", "maxLength": 10 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "category", "targetAmount", "savedAmount", "monthlyAllocation", "targetMonth", "lastContributedMonth", "notes", "createdAtStr", "createdAt", "updatedAt"]
+    },
+    "MemberAllowance": {
+      "title": "MemberAllowance",
+      "description": "Jatah pengeluaran mingguan per anggota keluarga.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "weeklyLimit": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 160 },
+        "updatedAtStr": { "type": "string", "maxLength": 10 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "memberName", "weeklyLimit", "notes", "updatedAtStr", "createdAt", "updatedAt"]
+    },
+    "StaplePrice": {
+      "title": "StaplePrice",
+      "description": "Catatan riwayat harga kebutuhan pokok keluarga.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "itemName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "unitLabel": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "price": { "type": "number" },
+        "storeName": { "type": "string", "maxLength": 60 },
+        "recordedDate": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "notes": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "itemName", "unitLabel", "price", "storeName", "recordedDate", "notes", "createdAt", "updatedAt"]
+    },
+    "FamilyChatRoom": {
+      "title": "FamilyChatRoom",
+      "description": "Ruang obrolan keluarga lintas akun Google untuk koordinasi kas dan tagihan.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string", "minLength": 4, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberUids": { "type": "array", "description": "Daftar UID anggota keluarga yang tergabung (maksimal 15 akun)" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "name", "ownerId", "memberUids", "createdAt", "updatedAt"]
+    },
+    "FamilyChatMessage": {
+      "title": "FamilyChatMessage",
+      "description": "Pesan obrolan real-time dalam ruang keluarga.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string", "minLength": 4, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 800 },
+        "messageType": { "type": "string", "enum": ["text", "tx_share"] },
+        "sharedAmount": { "type": "number" },
+        "sharedCategory": { "type": "string", "maxLength": 60 },
+        "memberUids": { "type": "array", "description": "Daftar UID anggota ruang yang berhak membaca pesan ini (maksimal 15 akun)" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "senderId", "senderName", "text", "messageType", "sharedAmount", "sharedCategory", "memberUids", "createdAt"]
+    },
+    "SharedLedgerEntry": {
+      "title": "SharedLedgerEntry",
+      "description": "Catatan transaksi buku kas bersama lintas akun Google dalam satu ruang keluarga.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string", "minLength": 4, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "type": { "type": "string", "enum": ["income", "expense"] },
+        "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "amount": { "type": "number" },
+        "fundingSourceName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "transactionDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "memberName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "memberUids": { "type": "array", "description": "Daftar UID anggota ruang keluarga (maksimal 15 akun)" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "authorId", "authorName", "type", "category", "amount", "fundingSourceName", "description", "transactionDate", "memberName", "memberUids", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
       "description": "Profil privat pengguna dan pengaturan nama keluarga."
+    },
+    "/userPreferences/{userId}": {
+      "schema": { "$ref": "#/entities/UserPreferences" },
+      "description": "Preferensi emas, kurs mata uang, dan daftar anggota keluarga."
     },
     "/fundingSources/{sourceId}": {
       "schema": { "$ref": "#/entities/FundingSource" },
@@ -315,6 +362,58 @@
     "/billReminders/{reminderId}": {
       "schema": { "$ref": "#/entities/BillReminder" },
       "description": "Jadwal pengingat tagihan dan pengeluaran rutin bulanan keluarga."
+    },
+    "/familyGoals/{goalId}": {
+      "schema": { "$ref": "#/entities/SavingsGoal" },
+      "description": "Daftar target tabungan keluarga tersinkronisasi lintas perangkat."
+    },
+    "/familyDebts/{debtId}": {
+      "schema": { "$ref": "#/entities/FamilyDebt" },
+      "description": "Catatan hutang dan piutang keluarga tersinkronisasi."
+    },
+    "/familyShopping/{itemId}": {
+      "schema": { "$ref": "#/entities/ShoppingItem" },
+      "description": "Daftar belanja, keranjang supermarket, dan wishlist keluarga."
+    },
+    "/familyAssets/{assetId}": {
+      "schema": { "$ref": "#/entities/FamilyAsset" },
+      "description": "Aset kekayaan keluarga tersinkronisasi."
+    },
+    "/familyTransfers/{transferId}": {
+      "schema": { "$ref": "#/entities/TransferItem" },
+      "description": "Riwayat pindah dana antar rekening."
+    },
+    "/familyEventBudgets/{planId}": {
+      "schema": { "$ref": "#/entities/EventBudgetPlan" },
+      "description": "Rencana anggaran acara khusus dan mudik keluarga."
+    },
+    "/familyWarranties/{warrantyId}": {
+      "schema": { "$ref": "#/entities/WarrantyItem" },
+      "description": "Pelacak pajak STNK, garansi, SIM, dan dokumen keluarga."
+    },
+    "/familySinkingFunds/{fundId}": {
+      "schema": { "$ref": "#/entities/SinkingFund" },
+      "description": "Amplop dana cadangan tahunan (Sinking Fund)."
+    },
+    "/familyAllowances/{allowanceId}": {
+      "schema": { "$ref": "#/entities/MemberAllowance" },
+      "description": "Batas jatah pengeluaran mingguan per anggota keluarga."
+    },
+    "/familyStaplePrices/{priceId}": {
+      "schema": { "$ref": "#/entities/StaplePrice" },
+      "description": "Riwayat catatan harga kebutuhan pokok keluarga."
+    },
+    "/familyRooms/{roomId}": {
+      "schema": { "$ref": "#/entities/FamilyChatRoom" },
+      "description": "Ruang obrolan keluarga multi-akun."
+    },
+    "/familyRooms/{roomId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/FamilyChatMessage" },
+      "description": "Pesan real-time di dalam ruang obrolan keluarga."
+    },
+    "/familyRooms/{roomId}/ledger/{entryId}": {
+      "schema": { "$ref": "#/entities/SharedLedgerEntry" },
+      "description": "Catatan buku kas bersama real-time di dalam ruang keluarga."
     }
   }
 }

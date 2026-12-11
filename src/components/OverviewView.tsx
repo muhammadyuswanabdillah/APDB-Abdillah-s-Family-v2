@@ -1,5 +1,22 @@
 import { motion } from 'motion/react';
-import { AlertTriangle, ArrowDownLeft, ArrowUpRight, BellRing, Pencil, Plus, Sparkles, Trash2, Wallet } from 'lucide-react';
+import {
+  Activity,
+  AlertTriangle,
+  ArrowDownLeft,
+  ArrowDownRight,
+  ArrowLeftRight,
+  ArrowUpRight,
+  BellRing,
+  Download,
+  FileSpreadsheet,
+  Minus,
+  Pencil,
+  Plus,
+  Printer,
+  Sparkles,
+  Trash2,
+  Wallet,
+} from 'lucide-react';
 import {
   ACCOUNT_TYPE_LABELS,
   EXPENSE_CATEGORIES,
@@ -8,7 +25,10 @@ import {
   formatRupiah,
   formatShortDate,
   getCurrentMonthKey,
+  shiftMonthKey,
 } from '../lib/constants';
+import { exportLedgerToCsv, exportLedgerToExcel } from '../lib/ledgerExport';
+import { calculateFinancialHealth } from '../lib/financialHealth';
 import { evaluateReminderForToday } from '../lib/notifications';
 import { computeFundingSourceStats } from '../lib/transfersStorage';
 import {
@@ -16,19 +36,27 @@ import {
   BannerSettings,
   BillReminder,
   CategoryBudget,
+  DebtReceivableItem,
   FundingSource,
   LayoutMode,
+  SavingsGoal,
+  SinkingFundEnvelope,
   TransactionItem,
   TransactionType,
   TransferRecord,
 } from '../types/finance';
 import { AnimatedRupiah } from './AnimatedRupiah';
+import { CashflowBarTrendChart } from './CashflowBarTrendChart';
+import { AnimatedPercent } from './DonutPrimitives';
 import { ExpenseDonutChart } from './ExpenseDonutChart';
+import { MarketplaceQuickGrid } from './MarketplaceMenu';
+import { MonthlyExpenseAnalysis } from './MonthlyExpenseAnalysis';
 import { SlideshowBanner } from './SlideshowBanner';
 
 interface OverviewViewProps {
   layout: LayoutMode;
   monthKey: string;
+  familyName?: string;
   loading: boolean;
   transactions: TransactionItem[];
   monthTransactions: TransactionItem[];
@@ -36,8 +64,12 @@ interface OverviewViewProps {
   transfers?: TransferRecord[];
   budgets: CategoryBudget[];
   reminders: BillReminder[];
+  goals?: SavingsGoal[];
+  debts?: DebtReceivableItem[];
+  sinkingFunds?: SinkingFundEnvelope[];
   seeding: boolean;
   bannerSettings: BannerSettings;
+  activeNotifCount?: number;
   onSeedSample: () => void;
   onOpenNewTransaction: (type?: TransactionType) => void;
   onOpenNewSource: () => void;
@@ -47,6 +79,9 @@ interface OverviewViewProps {
   onNavigateLedgerCategory: (category: string) => void;
   onNavigateTab: (tab: ActiveTab) => void;
   onOpenBannerSettings: () => void;
+  onOpenImportMarketplace?: () => void;
+  onOpenAllMenus?: () => void;
+  onOpenMonthlyPdfReport?: () => void;
 }
 
 const EASE_OUT = [0.16, 1, 0.3, 1] as const;
@@ -54,6 +89,7 @@ const EASE_OUT = [0.16, 1, 0.3, 1] as const;
 export function OverviewView({
   layout,
   monthKey,
+  familyName,
   loading,
   transactions,
   monthTransactions,
@@ -61,8 +97,12 @@ export function OverviewView({
   transfers = [],
   budgets,
   reminders,
+  goals = [],
+  debts = [],
+  sinkingFunds = [],
   seeding,
   bannerSettings,
+  activeNotifCount = 0,
   onSeedSample,
   onOpenNewTransaction,
   onOpenNewSource,
@@ -72,6 +112,9 @@ export function OverviewView({
   onNavigateLedgerCategory,
   onNavigateTab,
   onOpenBannerSettings,
+  onOpenImportMarketplace,
+  onOpenAllMenus,
+  onOpenMonthlyPdfReport,
 }: OverviewViewProps) {
   const monthIncomeTx = monthTransactions.filter((t) => t.type === 'income');
   const monthExpenseTx = monthTransactions.filter((t) => t.type === 'expense');
@@ -94,6 +137,60 @@ export function OverviewView({
   });
 
   const sortedForChart = [...categoryTotals].sort((a, b) => b.spent - a.spent);
+
+  const prevMonthKey = shiftMonthKey(monthKey, -1);
+  const prevMonthExpenseTx = transactions.filter(
+    (t) => t.type === 'expense' && t.transactionDate.startsWith(prevMonthKey),
+  );
+  const prevMonthExpenseTotal = prevMonthExpenseTx.reduce((sum, t) => sum + t.amount, 0);
+
+  const currCatTotalsMap = new Map<string, { spent: number; count: number }>();
+  monthExpenseTx.forEach((tx) => {
+    const entry = currCatTotalsMap.get(tx.category) ?? { spent: 0, count: 0 };
+    entry.spent += tx.amount;
+    entry.count += 1;
+    currCatTotalsMap.set(tx.category, entry);
+  });
+
+  const prevCatTotalsMap = new Map<string, number>();
+  prevMonthExpenseTx.forEach((tx) => {
+    prevCatTotalsMap.set(tx.category, (prevCatTotalsMap.get(tx.category) ?? 0) + tx.amount);
+  });
+
+  const comparisonCategoryKeys = Array.from(
+    new Set<string>([...currCatTotalsMap.keys(), ...prevCatTotalsMap.keys()]),
+  );
+
+  const topComparisonRows = comparisonCategoryKeys
+    .map((category) => {
+      const curr = currCatTotalsMap.get(category) ?? { spent: 0, count: 0 };
+      const prevSpent = prevCatTotalsMap.get(category) ?? 0;
+      const diff = curr.spent - prevSpent;
+      const changePct = prevSpent > 0 ? (diff / prevSpent) * 100 : null;
+      return {
+        category,
+        currSpent: curr.spent,
+        currCount: curr.count,
+        prevSpent,
+        diff,
+        changePct,
+        color: EXPENSE_CATEGORY_COLORS[category] || '#0F766E',
+      };
+    })
+    .filter((row) => row.currSpent > 0 || row.prevSpent > 0)
+    .sort((a, b) => {
+      if (b.currSpent !== a.currSpent) return b.currSpent - a.currSpent;
+      return b.prevSpent - a.prevSpent;
+    })
+    .slice(0, 5);
+
+  const maxComparisonScale = Math.max(
+    ...topComparisonRows.flatMap((r) => [r.currSpent, r.prevSpent]),
+    1,
+  );
+  const overallMomExpenseDiff = monthExpenseTotal - prevMonthExpenseTotal;
+  const overallMomExpensePct =
+    prevMonthExpenseTotal > 0 ? (overallMomExpenseDiff / prevMonthExpenseTotal) * 100 : null;
 
   const incomeCategoryMap = new Map<string, number>();
   monthIncomeTx.forEach((t) => {
@@ -180,6 +277,19 @@ export function OverviewView({
     projectedMonthEndNet > 0 ? Math.floor(projectedMonthEndNet / daysRemaining) : 0;
   const avgDailyExpense = Math.round(monthExpenseTotal / daysElapsed);
 
+  const healthSummary = calculateFinancialHealth({
+    monthKey,
+    transactions,
+    monthTransactions,
+    fundingSources,
+    transfers,
+    budgets,
+    reminders,
+    goals,
+    debts,
+    sinkingFunds,
+  });
+
   const recentTransactionsBlock = (
     <motion.section
       initial={{ opacity: 0, y: 10 }}
@@ -190,20 +300,67 @@ export function OverviewView({
       <div
         className={`${
           isCompact ? 'px-4 sm:px-5 py-3.5' : 'px-5 sm:px-6 py-4'
-        } border-b border-line flex items-center justify-between gap-4`}
+        } border-b border-line flex flex-wrap items-center justify-between gap-3`}
       >
         <div>
           <h2 className="text-base font-semibold text-ink">
             Transaksi Terbaru · {formatMonthLabel(monthKey)}
           </h2>
         </div>
-        <button
-          type="button"
-          onClick={() => onNavigateTab('ledger')}
-          className="text-xs font-medium text-brand-ink hover:underline whitespace-nowrap shrink-0 min-h-[40px] px-2"
-        >
-          Lihat Semua
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          {monthTransactions.length > 0 && (
+            <>
+              <button
+                type="button"
+                onClick={() =>
+                  void exportLedgerToExcel(monthTransactions, {
+                    periodLabel: formatMonthLabel(monthKey),
+                    filenameSlug: monthKey,
+                    familyName,
+                  })
+                }
+                title={`Ekspor arsip buku kas ${formatMonthLabel(monthKey)} ke Excel (.xlsx)`}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[36px] text-xs font-medium text-ink bg-surface border border-line hover:bg-surface-hover rounded-lg transition-colors whitespace-nowrap"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                <span>Excel</span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  exportLedgerToCsv(monthTransactions, {
+                    periodLabel: formatMonthLabel(monthKey),
+                    filenameSlug: monthKey,
+                    familyName,
+                  })
+                }
+                title={`Ekspor arsip buku kas ${formatMonthLabel(monthKey)} ke CSV (.csv)`}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[36px] text-xs font-medium text-ink bg-surface border border-line hover:bg-surface-hover rounded-lg transition-colors whitespace-nowrap"
+              >
+                <Download className="w-3.5 h-3.5 text-brand" />
+                <span>CSV</span>
+              </button>
+            </>
+          )}
+          {onOpenMonthlyPdfReport && (
+            <button
+              type="button"
+              onClick={onOpenMonthlyPdfReport}
+              title={`Cetak laporan keuangan ${formatMonthLabel(monthKey)} (PDF + Tanda Tangan)`}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[36px] text-xs font-medium text-brand-ink bg-brand-soft hover:opacity-90 rounded-lg transition-opacity whitespace-nowrap"
+            >
+              <Printer className="w-3.5 h-3.5 shrink-0" />
+              <span>PDF</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => onNavigateTab('ledger')}
+            className="text-xs font-medium text-brand-ink hover:underline whitespace-nowrap shrink-0 min-h-[36px] px-2"
+          >
+            Lihat Semua
+          </button>
+        </div>
       </div>
 
       {recentTransactions.length === 0 ? (
@@ -403,6 +560,7 @@ export function OverviewView({
         <ExpenseDonutChart
           items={sortedForChart}
           totalExpense={monthExpenseTotal}
+          monthLabel={formatMonthLabel(monthKey)}
           onSelectCategory={onNavigateLedgerCategory}
         />
 
@@ -436,8 +594,8 @@ export function OverviewView({
                     <span className="font-mono text-sm font-semibold tabular-nums text-ink">
                       {formatRupiah(item.spent)}
                     </span>
-                    <span className="font-mono text-xs tabular-nums text-ink-subtle w-10 text-right">
-                      {item.share.toFixed(0)}%
+                    <span className="font-mono text-xs tabular-nums text-ink-subtle w-12 text-right">
+                      <AnimatedPercent value={item.share} decimals={0} />
                     </span>
                   </div>
                 </div>
@@ -446,7 +604,7 @@ export function OverviewView({
                   <motion.div
                     initial={{ scaleX: 0 }}
                     animate={{ scaleX: scaleFactor }}
-                    transition={{ duration: 0.45, delay: 0.05 + idx * 0.02, ease: EASE_OUT }}
+                    transition={{ duration: 0.56, delay: 0.03 + idx * 0.015, ease: EASE_OUT }}
                     className="h-full w-full rounded-full origin-left"
                     style={{
                       backgroundColor: overBudget ? '#DC2626' : barColor,
@@ -597,6 +755,18 @@ export function OverviewView({
         settings={bannerSettings}
         onNavigateTab={onNavigateTab}
         onOpenBannerSettings={onOpenBannerSettings}
+      />
+
+      {/* Marketplace Quick Icon Grid (Mobile & Tablet only) */}
+      <MarketplaceQuickGrid
+        activeTab="overview"
+        activeNotifCount={activeNotifCount}
+        hasTransfers={fundingSources.length >= 2}
+        onNavigateTab={onNavigateTab}
+        onOpenNewTransaction={onOpenNewTransaction}
+        onOpenTransfer={onOpenTransfer}
+        onOpenImportMarketplace={onOpenImportMarketplace}
+        onOpenAllMenus={() => (onOpenAllMenus ? onOpenAllMenus() : onNavigateTab('ledger'))}
       />
 
       {/* 4-Column KPI Strip with Focal Balance Card */}
@@ -759,15 +929,130 @@ export function OverviewView({
         </section>
       )}
 
+      {/* Financial Health Score (0-100) */}
+      {!isBrandNew && (
+        <motion.section
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.24, delay: 0.08, ease: EASE_OUT }}
+          className={`bg-surface border border-line rounded-xl ${
+            isCompact ? 'p-4' : 'p-5 sm:p-6'
+          } space-y-4`}
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-line-subtle pb-4">
+            <div className="flex items-start gap-3">
+              <div
+                className={`w-12 h-12 rounded-xl flex flex-col items-center justify-center shrink-0 font-mono tabular-nums border ${
+                  healthSummary.totalScore >= 80
+                    ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400'
+                    : healthSummary.totalScore >= 65
+                      ? 'bg-brand-soft border-brand/25 text-brand-ink'
+                      : healthSummary.totalScore >= 45
+                        ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-400'
+                        : 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-800 text-red-600 dark:text-red-400'
+                }`}
+              >
+                <span className="text-lg font-bold leading-none">{healthSummary.totalScore}</span>
+                <span className="text-[9px] font-medium opacity-75">/100</span>
+              </div>
+              <div className="space-y-0.5 min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-base font-semibold text-ink">
+                    Skor Kesehatan Keuangan
+                  </h2>
+                  <span
+                    className={`inline-flex items-center gap-1 text-xs font-semibold ${
+                      healthSummary.totalScore >= 80
+                        ? 'text-emerald-700 dark:text-emerald-400'
+                        : healthSummary.totalScore >= 65
+                          ? 'text-brand-ink'
+                          : healthSummary.totalScore >= 45
+                            ? 'text-amber-600 dark:text-amber-400'
+                            : 'text-red-600 dark:text-red-400'
+                    }`}
+                  >
+                    <Activity className="w-3.5 h-3.5" />
+                    <span>{healthSummary.gradeLabel}</span>
+                  </span>
+                </div>
+                <p className="text-xs text-ink-subtle">
+                  Penilaian otomatis 5 pilar kas keluarga untuk periode {formatMonthLabel(monthKey)}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => onNavigateTab('goals')}
+                className="px-3 py-1.5 min-h-[36px] text-xs font-medium text-brand-ink bg-brand-soft hover:opacity-90 rounded-lg transition-opacity"
+              >
+                Target & Sinking Fund
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigateTab('budgets')}
+                className="px-3 py-1.5 min-h-[36px] text-xs font-medium text-ink bg-surface-muted hover:opacity-90 rounded-lg transition-opacity"
+              >
+                Atur Anggaran
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+            {healthSummary.pillars.map((p) => {
+              const pct = Math.round((p.score / p.maxScore) * 100);
+              return (
+                <div
+                  key={p.id}
+                  className="bg-surface-hover/60 border border-line-subtle rounded-lg p-3 space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-medium text-ink truncate">{p.label}</span>
+                    <span className="font-mono font-semibold tabular-nums text-ink shrink-0">
+                      {p.score}/{p.maxScore}
+                    </span>
+                  </div>
+                  <div className="h-1.5 w-full bg-surface-muted rounded-full overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all ${
+                        pct >= 75
+                          ? 'bg-emerald-600'
+                          : pct >= 50
+                            ? 'bg-brand'
+                            : 'bg-amber-500'
+                      }`}
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                  <p className="text-[11px] text-ink-subtle truncate">{p.statusText}</p>
+                </div>
+              );
+            })}
+          </div>
+
+          {healthSummary.tips.length > 0 && (
+            <div className="bg-surface-hover border border-line-subtle rounded-lg px-3.5 py-2.5 text-xs text-ink-muted space-y-1">
+              <p className="font-semibold text-ink">Saran Perbaikan Prioritas:</p>
+              <ul className="list-disc pl-4 space-y-0.5">
+                {healthSummary.tips.map((tip, idx) => (
+                  <li key={idx}>{tip}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </motion.section>
+      )}
+
       {/* Onboarding Empty State */}
       {isBrandNew && (
         <motion.section
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.24, ease: EASE_OUT }}
-          className={`bg-surface border border-line rounded-xl ${cardPadding} flex flex-col xl:flex-row xl:items-center justify-between gap-5`}
+          className={`bg-surface border border-line rounded-xl ${cardPadding} flex flex-col xl:flex-row xl:items-center justify-between gap-4 xl:gap-6`}
         >
-          <div className="space-y-1.5 min-w-0 max-w-2xl">
+          <div className="space-y-1.5 min-w-0 xl:max-w-md">
             <h2 className="text-base font-semibold text-ink">
               Mulai Catat Keuangan Keluarga Anda
             </h2>
@@ -775,33 +1060,33 @@ export function OverviewView({
               Tambahkan rekening atau dompet sebagai sumber dana, catat pemasukan pertama, atau muat contoh data keluarga untuk langsung melihat ringkasan kategori rumah tangga.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 xl:flex xl:items-center gap-2.5 shrink-0">
             <motion.button
               type="button"
               whileTap={{ scale: 0.97 }}
               onClick={onSeedSample}
               disabled={seeding}
-              className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[44px] text-sm font-medium text-ink bg-surface-muted hover:opacity-90 rounded-lg transition-opacity whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 min-h-[44px] text-xs sm:text-sm font-medium text-ink bg-surface-muted hover:opacity-90 rounded-lg transition-opacity whitespace-nowrap"
             >
-              <Sparkles className="w-4 h-4 text-brand" />
+              <Sparkles className="w-4 h-4 text-brand shrink-0" />
               <span>{seeding ? 'Memuat Contoh...' : 'Muat Contoh Data'}</span>
             </motion.button>
             <motion.button
               type="button"
               whileTap={{ scale: 0.97 }}
               onClick={onOpenNewSource}
-              className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[44px] text-sm font-medium text-ink bg-surface border border-line hover:bg-surface-hover rounded-lg transition-colors whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 min-h-[44px] text-xs sm:text-sm font-medium text-ink bg-surface border border-line hover:bg-surface-hover rounded-lg transition-colors whitespace-nowrap"
             >
-              <Wallet className="w-4 h-4" />
+              <Wallet className="w-4 h-4 shrink-0" />
               <span>Tambah Sumber Dana</span>
             </motion.button>
             <motion.button
               type="button"
               whileTap={{ scale: 0.97 }}
               onClick={() => onOpenNewTransaction('income')}
-              className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[44px] text-sm font-medium text-white bg-brand hover:bg-brand-hover rounded-lg transition-colors whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 min-h-[44px] text-xs sm:text-sm font-medium text-white bg-brand hover:bg-brand-hover rounded-lg transition-colors whitespace-nowrap"
             >
-              <Plus className="w-4 h-4" />
+              <Plus className="w-4 h-4 shrink-0" />
               <span>Catat Pemasukan</span>
             </motion.button>
           </div>
@@ -881,6 +1166,192 @@ export function OverviewView({
             ))}
           </div>
         </motion.section>
+      )}
+
+      {/* Top Categories vs Last Month Comparison Card */}
+      {!isBrandNew && (
+        <motion.section
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.24, delay: 0.04, ease: EASE_OUT }}
+          className={`bg-surface border border-line rounded-xl ${cardPadding} space-y-4`}
+          aria-labelledby="top-category-mom-title"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-line-subtle pb-4">
+            <div className="space-y-1 min-w-0">
+              <div className="flex items-center gap-2">
+                <ArrowLeftRight className="w-4 h-4 text-brand shrink-0" aria-hidden="true" />
+                <h2 id="top-category-mom-title" className="text-base font-semibold text-ink">
+                  Kategori Teratas vs {formatMonthLabel(prevMonthKey)}
+                </h2>
+              </div>
+              <p className="text-xs text-ink-subtle">
+                Perbandingan pos pengeluaran terbesar bulan {formatMonthLabel(monthKey)} terhadap bulan lalu
+                {overallMomExpensePct !== null && (
+                  <>
+                    {' · Total '}
+                    <span
+                      className={`font-mono font-semibold tabular-nums ${
+                        overallMomExpenseDiff > 0
+                          ? 'text-red-600 dark:text-red-400'
+                          : overallMomExpenseDiff < 0
+                            ? 'text-emerald-700 dark:text-emerald-400'
+                            : 'text-ink'
+                      }`}
+                    >
+                      {overallMomExpenseDiff > 0 ? '+' : ''}
+                      {overallMomExpensePct.toFixed(1)}%
+                    </span>
+                  </>
+                )}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-4 text-xs text-ink-subtle shrink-0">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-xs bg-brand shrink-0" />
+                <span>{formatMonthLabel(monthKey)}</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-xs bg-slate-400/55 dark:bg-slate-500/60 shrink-0" />
+                <span>{formatMonthLabel(prevMonthKey)}</span>
+              </span>
+            </div>
+          </div>
+
+          {topComparisonRows.length === 0 ? (
+            <p className="text-xs sm:text-sm text-ink-subtle py-3">
+              Belum ada catatan pengeluaran pada {formatMonthLabel(monthKey)} maupun {formatMonthLabel(prevMonthKey)} untuk dibandingkan.
+            </p>
+          ) : (
+            <div className="divide-y divide-line-subtle">
+              {topComparisonRows.map((item) => {
+                const currBarWidth =
+                  item.currSpent > 0 ? Math.max((item.currSpent / maxComparisonScale) * 100, 3) : 0;
+                const prevBarWidth =
+                  item.prevSpent > 0 ? Math.max((item.prevSpent / maxComparisonScale) * 100, 3) : 0;
+                const isIncrease = item.diff > 0;
+                const isDecrease = item.diff < 0;
+
+                return (
+                  <button
+                    key={item.category}
+                    type="button"
+                    onClick={() => onNavigateLedgerCategory(item.category)}
+                    className="w-full py-3.5 first:pt-1 last:pb-1 text-left group hover:bg-surface-hover/60 rounded-lg px-2 -mx-2 transition-colors grid grid-cols-1 md:grid-cols-12 gap-3 md:gap-4 items-center"
+                  >
+                    {/* Category Label & Count */}
+                    <div className="md:col-span-4 flex items-center gap-2.5 min-w-0">
+                      <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: item.color }}
+                      />
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-ink group-hover:text-brand-ink transition-colors truncate">
+                          {item.category}
+                        </p>
+                        <p className="text-[11px] text-ink-subtle tabular-nums">
+                          {item.currCount > 0
+                            ? `${item.currCount} transaksi bulan ini`
+                            : 'Tidak ada transaksi bulan ini'}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Paired Proportional Bars */}
+                    <div className="md:col-span-5 space-y-1.5">
+                      <div className="flex items-center gap-2.5">
+                        <div className="flex-1 h-2 bg-surface-muted rounded-full overflow-hidden">
+                          <div
+                            className="h-full rounded-full transition-all duration-300"
+                            style={{
+                              width: `${currBarWidth}%`,
+                              backgroundColor: item.color,
+                            }}
+                          />
+                        </div>
+                        <span className="w-28 text-right text-xs font-mono font-semibold tabular-nums text-ink shrink-0">
+                          {formatRupiah(item.currSpent)}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2.5">
+                        <div className="flex-1 h-1.5 bg-surface-muted rounded-full overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-slate-400/55 dark:bg-slate-500/60 transition-all duration-300"
+                            style={{ width: `${prevBarWidth}%` }}
+                          />
+                        </div>
+                        <span className="w-28 text-right text-[11px] font-mono tabular-nums text-ink-subtle shrink-0">
+                          {formatRupiah(item.prevSpent)}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Delta Percentage & Nominal Change */}
+                    <div className="md:col-span-3 flex md:flex-col items-center md:items-end justify-between md:justify-center gap-1 font-mono tabular-nums">
+                      <span
+                        className={`inline-flex items-center gap-1 text-xs font-semibold ${
+                          item.changePct === null
+                            ? 'text-brand-ink'
+                            : isIncrease
+                              ? 'text-red-600 dark:text-red-400'
+                              : isDecrease
+                                ? 'text-emerald-700 dark:text-emerald-400'
+                                : 'text-ink-muted'
+                        }`}
+                      >
+                        {item.changePct === null ? (
+                          'Pos Baru'
+                        ) : (
+                          <>
+                            {isIncrease ? (
+                              <ArrowUpRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            ) : isDecrease ? (
+                              <ArrowDownRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            ) : (
+                              <Minus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            )}
+                            {item.changePct > 0 ? '+' : ''}
+                            {item.changePct.toFixed(1)}%
+                          </>
+                        )}
+                      </span>
+                      <span className="text-[11px] text-ink-subtle">
+                        {item.diff > 0 ? '+' : ''}
+                        {formatRupiah(item.diff)}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </motion.section>
+      )}
+
+      {/* Monthly Household Expense Percentage Analysis Summary */}
+      <MonthlyExpenseAnalysis
+        monthKey={monthKey}
+        transactions={transactions}
+        monthTransactions={monthTransactions}
+        budgets={budgets}
+        isCompact={isCompact}
+        onNavigateLedgerCategory={onNavigateLedgerCategory}
+        onNavigateTab={onNavigateTab}
+        onOpenNewTransaction={onOpenNewTransaction}
+        onEditTransaction={onEditTransaction}
+      />
+
+      {/* Animated 6-Month Income vs Expense Trend Comparison Bar Chart */}
+      {!isBrandNew && (
+        <CashflowBarTrendChart
+          monthKey={monthKey}
+          transactions={transactions}
+          rangeMonths={6}
+          isCompact={isCompact}
+          onOpenReports={() => onNavigateTab('reports')}
+          onOpenNewTransaction={onOpenNewTransaction}
+        />
       )}
 
       {/* Compact mode elevates recent transactions right below KPIs for spreadsheet-first scanning */}

@@ -52,9 +52,14 @@ interface AssetsNetWorthViewProps {
   transactions: TransactionItem[];
   transfers: TransferRecord[];
   debts: DebtReceivableItem[];
+  syncedWarranties?: WarrantyTaxItem[];
+  syncedFxRates?: CurrencyRatesToIdr;
   onSaveAsset: (asset: FamilyAssetItem) => void;
   onDeleteAsset: (id: string) => void;
   onUpdateGoldPrice: (price: number) => void;
+  onSaveWarrantyItem?: (item: WarrantyTaxItem) => void;
+  onDeleteWarrantyItem?: (id: string) => void;
+  onUpdateFxRates?: (rates: CurrencyRatesToIdr) => void;
   onNavigateTab: (tab: ActiveTab) => void;
 }
 
@@ -84,9 +89,14 @@ export function AssetsNetWorthView({
   transactions,
   transfers,
   debts,
+  syncedWarranties,
+  syncedFxRates,
   onSaveAsset,
   onDeleteAsset,
   onUpdateGoldPrice,
+  onSaveWarrantyItem,
+  onDeleteWarrantyItem,
+  onUpdateFxRates,
   onNavigateTab,
 }: AssetsNetWorthViewProps) {
   const [sectionTab, setSectionTab] = useState<AssetSectionTab>('wealth');
@@ -102,10 +112,11 @@ export function AssetsNetWorthView({
   const [notes, setNotes] = useState('');
   const [goldInput, setGoldInput] = useState(String(goldPricePerGram));
 
-  // Warranty & STNK Tracker state
-  const [warrantyItems, setWarrantyItems] = useState<WarrantyTaxItem[]>(() =>
+  // Warranty & STNK Tracker state (uses cloud-synced prop when provided)
+  const [localWarrantyItems, setLocalWarrantyItems] = useState<WarrantyTaxItem[]>(() =>
     getSavedWarrantyItems(uid),
   );
+  const warrantyItems = syncedWarranties ?? localWarrantyItems;
   const [showWarrantyForm, setShowWarrantyForm] = useState(false);
   const [editingWarrantyId, setEditingWarrantyId] = useState<string | null>(null);
   const [warName, setWarName] = useState('');
@@ -116,8 +127,9 @@ export function AssetsNetWorthView({
   const [warNotes, setWarNotes] = useState('');
   const [warFilter, setWarFilter] = useState<'Semua' | WarrantyCategory>('Semua');
 
-  // Currency Converter state
-  const [rates, setRates] = useState<CurrencyRatesToIdr>(() => getSavedCurrencyRates(uid));
+  // Currency Converter state (uses cloud-synced prop when provided)
+  const [localRates, setLocalRates] = useState<CurrencyRatesToIdr>(() => getSavedCurrencyRates(uid));
+  const rates = syncedFxRates ?? localRates;
   const [fxAmountInput, setFxAmountInput] = useState('100');
   const [fxFrom, setFxFrom] = useState<CurrencyCode>('USD');
   const [fxTo, setFxTo] = useState<CurrencyCode>('IDR');
@@ -125,12 +137,20 @@ export function AssetsNetWorthView({
   const [fxNotice, setFxNotice] = useState<string | null>(null);
 
   useEffect(() => {
-    setWarrantyItems(getSavedWarrantyItems(uid));
-    setRates(getSavedCurrencyRates(uid));
-  }, [uid]);
+    setGoldInput(String(goldPricePerGram));
+  }, [goldPricePerGram]);
+
+  useEffect(() => {
+    if (syncedWarranties === undefined) {
+      setLocalWarrantyItems(getSavedWarrantyItems(uid));
+    }
+    if (syncedFxRates === undefined) {
+      setLocalRates(getSavedCurrencyRates(uid));
+    }
+  }, [uid, syncedWarranties, syncedFxRates]);
 
   function updateWarrantyList(updater: (prev: WarrantyTaxItem[]) => WarrantyTaxItem[]) {
-    setWarrantyItems((prev) => {
+    setLocalWarrantyItems((prev) => {
       const next = updater(prev);
       saveWarrantyItems(uid, next);
       return next;
@@ -352,35 +372,51 @@ export function AssetsNetWorthView({
       notes: warNotes.trim().slice(0, 140),
       updatedAt: getTodayDateString(),
     };
-    updateWarrantyList((prev) =>
-      editingWarrantyId
-        ? prev.map((it) => (it.id === editingWarrantyId ? nextItem : it))
-        : [nextItem, ...prev],
-    );
+    if (onSaveWarrantyItem) {
+      onSaveWarrantyItem(nextItem);
+    } else {
+      updateWarrantyList((prev) =>
+        editingWarrantyId
+          ? prev.map((it) => (it.id === editingWarrantyId ? nextItem : it))
+          : [nextItem, ...prev],
+      );
+    }
     setShowWarrantyForm(false);
     setEditingWarrantyId(null);
   }
 
   function handleRenewWarrantyOneYear(id: string) {
-    updateWarrantyList((prev) =>
-      prev.map((it) =>
-        it.id === id
-          ? {
-              ...it,
-              expiryDate: addOneYearToDate(it.expiryDate),
-              updatedAt: getTodayDateString(),
-            }
-          : it,
-      ),
-    );
+    const target = warrantyItems.find((it) => it.id === id);
+    if (!target) return;
+    const renewed: WarrantyTaxItem = {
+      ...target,
+      expiryDate: addOneYearToDate(target.expiryDate),
+      updatedAt: getTodayDateString(),
+    };
+    if (onSaveWarrantyItem) {
+      onSaveWarrantyItem(renewed);
+    } else {
+      updateWarrantyList((prev) => prev.map((it) => (it.id === id ? renewed : it)));
+    }
   }
 
   function handleDeleteWarranty(id: string) {
-    updateWarrantyList((prev) => prev.filter((it) => it.id !== id));
+    if (onDeleteWarrantyItem) {
+      onDeleteWarrantyItem(id);
+    } else {
+      updateWarrantyList((prev) => prev.filter((it) => it.id !== id));
+    }
   }
 
   function handleLoadSampleWarranties() {
-    updateWarrantyList((prev) => [...buildSampleWarrantyItems(), ...prev]);
+    const samples = buildSampleWarrantyItems();
+    if (onSaveWarrantyItem) {
+      for (const item of samples) {
+        onSaveWarrantyItem(item);
+      }
+    } else {
+      updateWarrantyList((prev) => [...samples, ...prev]);
+    }
   }
 
   function handleRateChange(code: Exclude<CurrencyCode, 'IDR'>, raw: string) {
@@ -389,14 +425,22 @@ export function AssetsNetWorthView({
       ...rates,
       [code]: val > 0 ? val : 1,
     };
-    setRates(next);
-    saveCurrencyRates(uid, next);
+    if (onUpdateFxRates) {
+      onUpdateFxRates(next);
+    } else {
+      setLocalRates(next);
+      saveCurrencyRates(uid, next);
+    }
   }
 
   function handleResetDefaultRates() {
     const defaults = getDefaultCurrencyRates();
-    setRates(defaults);
-    saveCurrencyRates(uid, defaults);
+    if (onUpdateFxRates) {
+      onUpdateFxRates(defaults);
+    } else {
+      setLocalRates(defaults);
+      saveCurrencyRates(uid, defaults);
+    }
     setFxNotice('Kurs dikembalikan ke acuan standar.');
   }
 
@@ -415,8 +459,12 @@ export function AssetsNetWorthView({
           next[cur.code] = Math.max(1, Math.round(1 / perIdr));
         }
       }
-      setRates(next);
-      saveCurrencyRates(uid, next);
+      if (onUpdateFxRates) {
+        onUpdateFxRates(next);
+      } else {
+        setLocalRates(next);
+        saveCurrencyRates(uid, next);
+      }
       setFxNotice('Kurs pasar terkini berhasil diperbarui.');
     } catch {
       setFxNotice('Tidak dapat memuat kurs online saat ini. Menggunakan kurs tersimpan/manual.');

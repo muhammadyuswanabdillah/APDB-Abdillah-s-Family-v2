@@ -1,19 +1,33 @@
+import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertTriangle,
   Bell,
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
+  MessageSquareShare,
   Receipt,
   RotateCcw,
+  Send,
   Wallet,
   X,
 } from 'lucide-react';
 import { formatRupiah } from '../lib/constants';
+import {
+  buildNotificationsWaText,
+  buildWaShareHref,
+  fetchMessagingStatus,
+  getSavedMessagingPrefs,
+  sendTelegramMessage,
+} from '../lib/messagingHelper';
 import { AppNotification } from '../types/finance';
 
 interface NotificationsModalProps {
   open: boolean;
+  uid?: string;
+  familyName?: string;
   notifications: AppNotification[];
   dismissedIds: string[];
   onDismiss: (id: string) => void;
@@ -26,6 +40,8 @@ interface NotificationsModalProps {
 
 export function NotificationsModal({
   open,
+  uid = 'default',
+  familyName = 'Keluarga Saya',
   notifications,
   dismissedIds,
   onDismiss,
@@ -35,8 +51,67 @@ export function NotificationsModal({
   onNavigateTab,
   onClose,
 }: NotificationsModalProps) {
-  const activeNotifications = notifications.filter((n) => !dismissedIds.includes(n.id));
+  const [copiedWa, setCopiedWa] = useState(false);
+  const [telegramReady, setTelegramReady] = useState(false);
+  const [sendingTg, setSendingTg] = useState(false);
+  const [shareFeedback, setShareFeedback] = useState<string | null>(null);
+
+  const activeNotifications = useMemo(
+    () => notifications.filter((n) => !dismissedIds.includes(n.id)),
+    [notifications, dismissedIds],
+  );
   const dismissedCount = notifications.length - activeNotifications.length;
+
+  const prefs = useMemo(() => getSavedMessagingPrefs(uid), [uid, open]);
+
+  const waShareText = useMemo(
+    () => buildNotificationsWaText(activeNotifications, familyName),
+    [activeNotifications, familyName],
+  );
+  const waHref = useMemo(
+    () => buildWaShareHref(waShareText, prefs.defaultWaPhone),
+    [waShareText, prefs.defaultWaPhone],
+  );
+
+  useEffect(() => {
+    if (!open) return;
+    setShareFeedback(null);
+    let mounted = true;
+    void fetchMessagingStatus()
+      .then((status) => {
+        if (mounted) setTelegramReady(status.telegramConfigured);
+      })
+      .catch(() => {
+        if (mounted) setTelegramReady(false);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [open]);
+
+  async function handleCopySummary() {
+    try {
+      await navigator.clipboard.writeText(waShareText);
+      setCopiedWa(true);
+      window.setTimeout(() => setCopiedWa(false), 2000);
+    } catch {
+      // ignore clipboard errors
+    }
+  }
+
+  async function handleSendTelegram() {
+    if (!prefs.telegramChatId) return;
+    setSendingTg(true);
+    setShareFeedback(null);
+    try {
+      await sendTelegramMessage(prefs.telegramChatId, waShareText);
+      setShareFeedback('Ringkasan notifikasi berhasil dikirim ke Telegram.');
+    } catch (err) {
+      setShareFeedback(err instanceof Error ? err.message : 'Gagal mengirim ke Telegram.');
+    } finally {
+      setSendingTg(false);
+    }
+  }
 
   return (
     <AnimatePresence>
@@ -81,6 +156,52 @@ export function NotificationsModal({
               >
                 <X className="w-5 h-5" />
               </button>
+            </div>
+
+            {/* Instant WhatsApp & Telegram Share Bar */}
+            <div className="px-5 sm:px-6 py-2.5 border-b border-line-subtle bg-surface-muted/40 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <a
+                  href={waHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors"
+                >
+                  <MessageSquareShare className="w-3.5 h-3.5" />
+                  <span>Kirim ke WhatsApp</span>
+                </a>
+
+                <button
+                  type="button"
+                  onClick={handleCopySummary}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] text-xs font-medium text-ink bg-surface border border-line hover:bg-surface-hover rounded-lg transition-colors"
+                >
+                  {copiedWa ? (
+                    <Check className="w-3.5 h-3.5 text-emerald-600" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5" />
+                  )}
+                  <span>{copiedWa ? 'Tersalin' : 'Salin Ringkasan'}</span>
+                </button>
+
+                {telegramReady && prefs.telegramChatId && (
+                  <button
+                    type="button"
+                    disabled={sendingTg}
+                    onClick={handleSendTelegram}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] text-xs font-semibold text-brand-ink bg-brand-soft hover:opacity-90 rounded-lg disabled:opacity-50"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>{sendingTg ? 'Mengirim...' : 'Kirim ke Telegram'}</span>
+                  </button>
+                )}
+              </div>
+
+              {shareFeedback && (
+                <p className="text-[11px] font-medium text-brand-ink w-full sm:w-auto">
+                  {shareFeedback}
+                </p>
+              )}
             </div>
 
             <div className="flex-1 overflow-y-auto divide-y divide-line-subtle">

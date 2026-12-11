@@ -2,6 +2,81 @@ import { ChangelogEntry } from '../types/finance';
 
 export const BUILTIN_CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: 'v3.3.0',
+    version: 'v3.3.0',
+    date: '2026-12-10',
+    title: 'Aplikasi PWA & Offline Cache, Sinkronisasi Cloud Penuh, Skor Kesehatan, Sinking Fund, Pembagi Gaji & Mode Troli',
+    category: 'fitur',
+    summary:
+      'Menyatukan seluruh fitur GitHub v2.9.0–v3.2.0 dengan 5 fitur unggulan tambahan: instalasi PWA & cache offline Firestore, sinkronisasi cloud lintas perangkat penuh, Skor Kesehatan Keuangan (0–100) & Amplop Sinking Fund, Pembagi Gaji 1-klik & Jatah Mingguan, serta Mode Troli Supermarket & Pelacak Harga Pokok.',
+    items: [
+      'Aplikasi PWA Installable & Mode Offline Penuh: Pasang Kas Keluarga sebagai aplikasi mandiri di Android, iPhone, atau desktop melalui tombol Pasang App, lengkap dengan cache offline Firestore & penanda status offline otomatis.',
+      'Sinkronisasi Cloud Lintas Perangkat (Semua Modul): Seluruh Target Tabungan, Amplop Sinking Fund, Jatah Mingguan, Hutang & Piutang, Aset & Emas, Transfer, Daftar Belanja, Harga Pokok, Anggaran Acara, Garansi/STNK, Kurs Valas, dan Anggota Keluarga tersinkron otomatis ke Cloud Firestore.',
+      'Skor Kesehatan Keuangan (0–100) & Amplop Sinking Fund: Nilai kesehatan finansial keluarga dari 5 pilar utama (Arus Kas, Rasio Tabungan, Beban Cicilan, Dana Darurat/Sinking Fund, Kepatuhan Anggaran) di Ringkasan, serta manajemen Amplop Sinking Fund (PBB, STNK, Qurban, Servis, Pendidikan) di menu Target Tabungan.',
+      'Pembagi Gaji Otomatis (1-Klik) & Jatah Mingguan Keluarga: Bagi penghasilan bulanan ke 9 pos anggaran dengan template 50/30/20 atau kustom lalu terapkan langsung ke Anggaran Bulanan, serta pantau batas belanja mingguan per anggota keluarga di menu Anggaran.',
+      'Mode Keranjang Supermarket & Catatan Harga Pokok: Nyalakan Mode Troli saat berbelanja dengan kalkulator real-time, plafon belanja, checkout 1-klik semua barang masuk troli ke Buku Kas sekaligus simpan riwayat harga pokok untuk memantau kenaikan harga.',
+    ],
+  },
+  {
+    id: 'v3.2.0',
+    version: 'v3.2.0',
+    date: '2026-12-10',
+    title: 'Catat Suara & Struk Multi-Item, Sub-Kategori/Tag, Auto-Post Berulang, Aturan Impor & Grafik Tren Kategori',
+    category: 'fitur',
+    summary:
+      'Menghadirkan pencatatan suara langsung lewat mikrofon, rincian item struk belanja, sub-kategori kustom dan #tag transaksi, transaksi berulang otomatis (Auto-Post), aturan pemetaan CSV pintar, grafik tren kategori 6/12 bulan, serta upgrade simulator Dana Pendidikan Anak dan Dana Darurat.',
+    items: [
+      'Catat Pakai Suara & Scan Struk Multi-Item (AI): Rekam ucapan langsung di formulir Catat Transaksi untuk pengisian otomatis serta lihat rincian item dari foto struk belanja.',
+      'Sub-Kategori Kustom & #Tag Transaksi: Kelompokkan transaksi lebih detail memakai sub-kategori dan tag bebas, lengkap dengan penyaring di Buku Kas dan rincian diagram donat Ringkasan.',
+      'Transaksi Berulang Otomatis (Auto-Post) & Aturan Impor CSV: Jadwalkan pemasukan/pengeluaran rutin agar tercatat otomatis tiap bulan pada tanggalnya, dan atur kata kunci otomatis saat impor mutasi CSV.',
+      'Grafik Tren Kategori 6/12 Bulan & Simulator Dana Pendidikan/Darurat: Bandingkan tren hingga 5 kategori antarbulan di Tren & PDF serta hitung proyeksi tahun-ke-tahun Dana Pendidikan Anak dengan asumsi imbal hasil investasi dan kesiapan Dana Darurat.',
+    ],
+  },
+  {
+    id: 'v3.1.0',
+    version: 'v3.1.0',
+    date: '2026-12-09',
+    title: 'Tampilan Marketplace HP/Tablet, Aplikasi PWA Installable, Kalender Gajian & Kartu Laporan WhatsApp',
+    category: 'fitur',
+    summary:
+      'Menghadirkan antarmuka menu layanan bergaya marketplace untuk handphone dan tablet, dukungan pasang aplikasi ke layar utama (PWA + indikator offline), penanda tanggal gajian di Kalender Tagihan, serta pengiriman kartu laporan bulanan ke WhatsApp.',
+    items: [
+      'Menu Layanan Marketplace HP & Tablet: Grid ikon cepat di halaman Ringkasan, navigasi bawah 5 slot dengan tombol utama + Catat di tengah, serta laci Semua Layanan dengan pencarian fitur instan.',
+      'Pasang Aplikasi ke Layar Utama (PWA): Dilengkapi ikon aplikasi khusus (termasuk dukungan iOS Safari & Android maskable), service worker pembaruan otomatis, dan banner indikator saat perangkat sedang offline.',
+      'Kalender Tagihan & Jadwal Gajian: Atur tanggal gajian rutin bulanan langsung di Kalender Arus Kas, catat pemasukan gajian atau tandai tagihan lunas langsung dari detail tanggal.',
+      'Kirim Ringkasan & Struk Laporan ke WhatsApp: Bagikan kartu ringkasan pemasukan, pengeluaran, rasio tabungan, 3 pos terboros, dan sorotan AI dari menu Tren & PDF langsung ke WhatsApp atau salin teksnya.',
+    ],
+  },
+  {
+    id: 'v3.0.0',
+    version: 'v3.0.0',
+    date: '2026-12-09',
+    title: 'Hub WhatsApp & Telegram, Impor Marketplace/Bank ID, Buku Kas Bersama & Split Bill/Arisan',
+    category: 'fitur',
+    summary:
+      'Menghadirkan integrasi pengiriman ringkasan & notifikasi 1-klik ke WhatsApp/Telegram, impor teks & CSV mutasi bank/e-wallet/marketplace Indonesia, Buku Kas Bersama real-time lintas akun Google, serta Kalkulator Split Bill dan Arisan Keluarga.',
+    items: [
+      'Hub WhatsApp & Bot Telegram: Kirim rekap keuangan bulanan, peringatan tagihan jatuh tempo, dan tagihan split bill langsung ke WhatsApp dalam 1 klik, serta dukungan opsional Bot Telegram (/catat) dan WhatsApp Cloud API via server aman.',
+      'Impor Marketplace & Mutasi Bank Indonesia: Preset pembacaan CSV khusus BCA/Mandiri/BRI/BNI (otomatis deteksi DB/CR), GoPay/OVO/DANA, dan laporan belanja/seller Shopee & Tokopedia, plus pemindaian teks rincian pesanan & centang otomatis ke Wishlist.',
+      'Buku Kas Bersama Real-Time Lintas Akun: Beberapa akun Google berbeda dalam satu ruang grup keluarga kini bisa langsung mencatat, menyunting, dan menyinkronkan Buku Kas Bersama secara real-time di menu Keluarga & Akun.',
+      'Split Bill & Arisan Keluarga (di menu Hutang & Piutang): Hitung pembagian tagihan patungan rata atau kustom, bagikan ke WA, ubah menjadi catatan Piutang otomatis, serta kelola putaran iuran & pemenang arisan keluarga.',
+    ],
+  },
+  {
+    id: 'v2.9.0',
+    version: 'v2.9.0',
+    date: '2026-12-09',
+    title: 'Live Chat Keluarga Antar Akun Real-Time & Berbagi Catatan Kas',
+    category: 'fitur',
+    summary:
+      'Menambahkan menu Obrolan Akun untuk berkomunikasi langsung antar akun Google keluarga dengan kode ruang, status online WebSocket, indikator sedang mengetik, dan tombol bagikan transaksi/tagihan.',
+    items: [
+      'Ruang Obrolan Multi-Akun dengan Kode Undangan: Buat ruang keluarga dan bagikan kodenya (FAM-XXXXXXXX) agar akun Google pasangan atau anak dapat bergabung secara instan.',
+      'Sinkronisasi Real-Time & Kehadiran Langsung: Pesan tersimpan aman di Firestore dan diperbarui seketika, dilengkapi status anggota yang sedang online serta indikator sedang mengetik lewat WebSocket.',
+      'Bagikan Transaksi & Tagihan ke Chat: Kirim rincian transaksi atau jadwal tagihan bulanan langsung ke obrolan dalam 1 klik lewat tombol Bagikan Kas.',
+    ],
+  },
+  {
     id: 'v2.8.0',
     version: 'v2.8.0',
     date: '2026-12-09',

@@ -20,9 +20,11 @@ import {
   HandCoins,
   History,
   LayoutDashboard,
+  LayoutGrid,
   Lock,
   LogOut,
   Menu,
+  MessageCircle,
   Music,
   Palette,
   Pause,
@@ -31,6 +33,7 @@ import {
   Play,
   Plus,
   Radio,
+  Repeat,
   Scale,
   ShieldCheck,
   ShoppingBag,
@@ -72,6 +75,7 @@ import {
 import {
   formatMonthLabel,
   getCurrentMonthKey,
+  getTodayDateString,
   setPrivacyMaskEnabled,
   shiftMonthKey,
 } from './lib/constants';
@@ -130,6 +134,16 @@ import {
 } from './lib/notifications';
 import { getSavedGoals, saveGoals } from './lib/goalsStorage';
 import {
+  buildRecurringTransactionDate,
+  getDueRecurringRulesForMonth,
+  getSavedRecurringRules,
+  saveRecurringRules,
+} from './lib/recurringStorage';
+import {
+  loadPdfSignatureSettings,
+  PdfReportSignatureSettings,
+} from './lib/pdfReportSignature';
+import {
   computeFundingSourceStats,
   getSavedTransfers,
   saveTransfers,
@@ -143,6 +157,53 @@ import {
   saveGoldPricePerGram,
 } from './lib/assetsStorage';
 import {
+  EventBudgetPlan,
+  getSavedEventBudgets,
+  saveEventBudgets,
+} from './lib/eventBudgetsStorage';
+import {
+  CurrencyRatesToIdr,
+  getDefaultCurrencyRates,
+  getSavedCurrencyRates,
+  getSavedWarrantyItems,
+  saveCurrencyRates,
+  saveWarrantyItems,
+  WarrantyTaxItem,
+} from './lib/warrantyStorage';
+import {
+  getSavedAllowances,
+  getSavedSinkingFunds,
+  getSavedStaplePrices,
+  saveAllowances,
+  saveSinkingFunds,
+  saveStaplePrices,
+} from './lib/sinkingFundsAndAllowances';
+import {
+  cloudMigrationBuilders,
+  deleteCloudAllowance,
+  deleteCloudAsset,
+  deleteCloudDebt,
+  deleteCloudEventBudget,
+  deleteCloudGoal,
+  deleteCloudShoppingItem,
+  deleteCloudSinkingFund,
+  deleteCloudStaplePrice,
+  deleteCloudTransfer,
+  deleteCloudWarranty,
+  migrateCollectionToCloudBatch,
+  saveCloudUserPreferences,
+  upsertCloudAllowance,
+  upsertCloudAsset,
+  upsertCloudDebt,
+  upsertCloudEventBudget,
+  upsertCloudGoal,
+  upsertCloudShoppingItem,
+  upsertCloudSinkingFund,
+  upsertCloudStaplePrice,
+  upsertCloudTransfer,
+  upsertCloudWarranty,
+} from './lib/cloudSyncService';
+import {
   FamilyExportPackage,
   getSavedCollabSettings,
   saveCollabSettings,
@@ -155,13 +216,18 @@ import {
   CategoryBudget,
   DebtReceivableItem,
   FamilyAssetItem,
+  FamilyChatRoom,
   FamilyCollabSettings,
   FundingSource,
   LayoutMode,
+  MemberAllowance,
   MusicTrack,
   RadioStation,
+  RecurringRule,
   SavingsGoal,
   ShoppingWishlistItem,
+  SinkingFundEnvelope,
+  StaplePriceRecord,
   ThemeId,
   TransactionItem,
   TransactionType,
@@ -171,6 +237,7 @@ import {
 } from './types/finance';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { AuthGate } from './components/AuthGate';
+import { MarketplaceMenuSheet } from './components/MarketplaceMenu';
 import { OverviewView } from './components/OverviewView';
 import { LedgerView } from './components/LedgerView';
 import { FundingSourcesView } from './components/FundingSourcesView';
@@ -180,6 +247,7 @@ import { BudgetsView } from './components/BudgetsView';
 import { ReportsView } from './components/ReportsView';
 import { GoogleSheetsView } from './components/GoogleSheetsView';
 import { FamilyCollabView } from './components/FamilyCollabView';
+import { FamilyChatView } from './components/FamilyChatView';
 import { ShoppingWishlistView } from './components/ShoppingWishlistView';
 import { DebtsView } from './components/DebtsView';
 import { AssetsNetWorthView } from './components/AssetsNetWorthView';
@@ -196,6 +264,11 @@ import { NotificationsModal } from './components/NotificationsModal';
 import { ConfirmModal } from './components/ConfirmModal';
 import { AppearanceModal, AppearanceSectionTab } from './components/AppearanceModal';
 import { PinLockScreen, PinSettingsModal } from './components/PinLockModal';
+import { OfflineIndicator, PWAInstallButton } from './components/PWAControls';
+import {
+  MonthlyPdfReportModal,
+  MonthlyReportPrintSheet,
+} from './components/MonthlyPdfReportModal';
 
 interface NavItemConfig {
   id: ActiveTab;
@@ -219,12 +292,13 @@ const NAV_ITEMS: NavItemConfig[] = [
   { id: 'zakat', label: 'Zakat & THR', mobileLabel: 'Zakat', group: 'finance', icon: Calculator },
   { id: 'sheets', label: 'Google Sheets', mobileLabel: 'Sheets', group: 'finance', icon: FileSpreadsheet },
   { id: 'collab', label: 'Keluarga & Akun', mobileLabel: 'Keluarga', group: 'utility', icon: Users },
+  { id: 'chat', label: 'Obrolan Akun', mobileLabel: 'Chat', group: 'utility', icon: MessageCircle },
   { id: 'media', label: 'Musik, Radio & YT', mobileLabel: 'Media', group: 'utility', icon: Music },
   { id: 'guide', label: 'Panduan', mobileLabel: 'Panduan', group: 'utility', icon: BookOpenCheck },
   { id: 'changelog', label: 'Log Update', mobileLabel: 'Update', group: 'utility', icon: History },
 ];
 
-const MOBILE_PRIMARY_TABS: ActiveTab[] = ['overview', 'ledger', 'goals', 'reminders', 'media'];
+const MOBILE_PRIMARY_TABS: ActiveTab[] = ['overview', 'ledger', 'reminders'];
 const TOPNAV_PRIMARY_TABS: ActiveTab[] = [
   'overview',
   'ledger',
@@ -241,6 +315,7 @@ const TOPNAV_MORE_TABS: ActiveTab[] = [
   'zakat',
   'sheets',
   'collab',
+  'chat',
   'media',
   'guide',
   'changelog',
@@ -254,6 +329,7 @@ const TABS_WITHOUT_MONTH_FILTER: ActiveTab[] = [
   'assets',
   'zakat',
   'collab',
+  'chat',
   'media',
   'guide',
   'changelog',
@@ -286,6 +362,8 @@ function FinanceWorkspace() {
   const [fundingSources, setFundingSources] = useState<FundingSource[]>([]);
   const [budgets, setBudgets] = useState<CategoryBudget[]>([]);
   const [reminders, setReminders] = useState<BillReminder[]>([]);
+  const [chatRooms, setChatRooms] = useState<FamilyChatRoom[]>([]);
+  const [selectedChatRoomId, setSelectedChatRoomId] = useState<string>('');
   const [dataLoading, setDataLoading] = useState(true);
   const [seeding, setSeeding] = useState(false);
   const [seedingReminders, setSeedingReminders] = useState(false);
@@ -357,17 +435,42 @@ function FinanceWorkspace() {
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [confirmSignOutOpen, setConfirmSignOutOpen] = useState(false);
   const [importModalOpen, setImportModalOpen] = useState(false);
+  const [importInitialTab, setImportInitialTab] = useState<'csv' | 'marketplace'>('csv');
   const [transferModalOpen, setTransferModalOpen] = useState(false);
   const [goals, setGoals] = useState<SavingsGoal[]>([]);
   const [transfers, setTransfers] = useState<TransferRecord[]>([]);
   const [shoppingItems, setShoppingItems] = useState<ShoppingWishlistItem[]>([]);
   const [debts, setDebts] = useState<DebtReceivableItem[]>([]);
   const [assets, setAssets] = useState<FamilyAssetItem[]>([]);
+  const [eventPlans, setEventPlans] = useState<EventBudgetPlan[]>([]);
+  const [warranties, setWarranties] = useState<WarrantyTaxItem[]>([]);
+  const [fxRates, setFxRates] = useState<CurrencyRatesToIdr>(() => getDefaultCurrencyRates());
+  const [sinkingFunds, setSinkingFunds] = useState<SinkingFundEnvelope[]>([]);
+  const [allowances, setAllowances] = useState<MemberAllowance[]>([]);
+  const [staplePrices, setStaplePrices] = useState<StaplePriceRecord[]>([]);
+  const [recurringRules, setRecurringRules] = useState<RecurringRule[]>([]);
+  const [autoPostNotice, setAutoPostNotice] = useState<{ count: number; titles: string[] } | null>(null);
+  const autoPostedSessionRef = useRef<Set<string>>(new Set());
   const [goldPricePerGram, setGoldPricePerGram] = useState<number>(1_550_000);
   const [purchasingShoppingId, setPurchasingShoppingId] = useState<string | null>(null);
+  const [pdfReportModalOpen, setPdfReportModalOpen] = useState(false);
+  const [pdfSignatureSettings, setPdfSignatureSettings] = useState<PdfReportSignatureSettings>(
+    () => loadPdfSignatureSettings(),
+  );
   const [collabSettings, setCollabSettings] = useState<FamilyCollabSettings>(() =>
     getSavedCollabSettings('default'),
   );
+  const [cloudSyncNeedsRulesDeploy, setCloudSyncNeedsRulesDeploy] = useState(false);
+  const knownCloudIdsRef = useRef<Record<string, Set<string>>>({});
+  const latestPrefsRef = useRef<{
+    goldPricePerGram: number;
+    fxRates: CurrencyRatesToIdr;
+    collabSettings: FamilyCollabSettings;
+  }>({
+    goldPricePerGram: 1_550_000,
+    fxRates: getDefaultCurrencyRates(),
+    collabSettings: getSavedCollabSettings('default'),
+  });
   const [privacyMasked, setPrivacyMasked] = useState(false);
   const [hasPinConfigured, setHasPinConfigured] = useState(false);
   const [isAppLocked, setIsAppLocked] = useState(false);
@@ -470,12 +573,27 @@ function FinanceWorkspace() {
   const uid = user?.uid;
 
   useEffect(() => {
+    latestPrefsRef.current = { goldPricePerGram, fxRates, collabSettings };
+  }, [goldPricePerGram, fxRates, collabSettings]);
+
+  useEffect(() => {
+    knownCloudIdsRef.current = {};
+    setCloudSyncNeedsRulesDeploy(false);
     if (!uid) {
       setGoals([]);
       setTransfers([]);
       setShoppingItems([]);
       setDebts([]);
       setAssets([]);
+      setEventPlans([]);
+      setWarranties([]);
+      setFxRates(getDefaultCurrencyRates());
+      setSinkingFunds([]);
+      setAllowances([]);
+      setStaplePrices([]);
+      setRecurringRules([]);
+      setAutoPostNotice(null);
+      autoPostedSessionRef.current.clear();
       setGoldPricePerGram(1_550_000);
       setCollabSettings(getSavedCollabSettings('default'));
       setPrivacyMasked(false);
@@ -485,6 +603,8 @@ function FinanceWorkspace() {
       setAutoLockMinutes(5);
       setMaskOnBlur(true);
       setSecurityLogs([]);
+      setChatRooms([]);
+      setSelectedChatRoomId('');
       return;
     }
     setGoals(getSavedGoals(uid));
@@ -492,6 +612,13 @@ function FinanceWorkspace() {
     setShoppingItems(getSavedShoppingItems(uid));
     setDebts(getSavedDebts(uid));
     setAssets(getSavedAssets(uid));
+    setEventPlans(getSavedEventBudgets(uid));
+    setWarranties(getSavedWarrantyItems(uid));
+    setFxRates(getSavedCurrencyRates(uid));
+    setSinkingFunds(getSavedSinkingFunds(uid));
+    setAllowances(getSavedAllowances(uid));
+    setStaplePrices(getSavedStaplePrices(uid));
+    setRecurringRules(getSavedRecurringRules(uid));
     setGoldPricePerGram(getSavedGoldPricePerGram(uid));
     setCollabSettings(getSavedCollabSettings(uid));
 
@@ -630,12 +757,339 @@ function FinanceWorkspace() {
       },
     );
 
+    const roomsQuery = query(
+      collection(db, 'familyRooms'),
+      where('memberUids', 'array-contains', uid),
+      limit(25),
+    );
+    const unsubChatRooms = onSnapshot(
+      roomsQuery,
+      (snap) => {
+        const items: FamilyChatRoom[] = snap.docs
+          .map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<FamilyChatRoom, 'id'>),
+          }))
+          .sort((a, b) => {
+            const ta = a.updatedAt?.toMillis?.() ?? 0;
+            const tb = b.updatedAt?.toMillis?.() ?? 0;
+            return tb - ta;
+          });
+        setChatRooms(items);
+      },
+      (error) => {
+        const msg = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
+        if (msg.includes('permission-denied') || msg.includes('missing or insufficient permissions')) {
+          setCloudSyncNeedsRulesDeploy(true);
+          return;
+        }
+        console.warn('familyRooms listener warning:', error);
+      },
+    );
+
     return () => {
       unsubProfile();
       unsubTx();
       unsubSrc();
       unsubBdg();
       unsubRem();
+      unsubChatRooms();
+    };
+  }, [authReady, uid]);
+
+  // Cross-device cloud sync listeners for auxiliary family modules + preferences
+  useEffect(() => {
+    if (!authReady || !uid) return;
+
+    const isPermErr = (err: unknown) => {
+      const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
+      return msg.includes('permission-denied') || msg.includes('missing or insufficient permissions');
+    };
+
+    const handleAuxError = (colName: string, err: unknown) => {
+      if (isPermErr(err)) {
+        setCloudSyncNeedsRulesDeploy(true);
+        return;
+      }
+      console.warn(`Cloud sync listener warning [${colName}]:`, err);
+    };
+
+    const subscribeAux = <T extends { id: string }>(
+      colName: string,
+      mapDoc: (id: string, data: Record<string, unknown>) => T,
+      getLocal: () => T[],
+      saveLocal: (items: T[]) => void,
+      setState: (items: T[]) => void,
+      migrateBuilder: (item: T) => Record<string, unknown>,
+    ) => {
+      const q = query(collection(db, colName), where('ownerId', '==', uid), limit(100));
+      return onSnapshot(
+        q,
+        (snap) => {
+          knownCloudIdsRef.current[colName] = new Set(snap.docs.map((d) => d.id));
+          if (snap.empty) {
+            const local = getLocal();
+            if (local.length > 0) {
+              void migrateCollectionToCloudBatch(uid, colName, local, migrateBuilder).catch((err) => {
+                if (isPermErr(err)) setCloudSyncNeedsRulesDeploy(true);
+              });
+            }
+            return;
+          }
+          const items = snap.docs.map((d) =>
+            mapDoc(d.id, d.data() as Record<string, unknown>),
+          );
+          setState(items);
+          saveLocal(items);
+        },
+        (error) => handleAuxError(colName, error),
+      );
+    };
+
+    const unsubPrefs = onSnapshot(
+      doc(db, 'userPreferences', uid),
+      (snap) => {
+        if (!snap.exists()) {
+          const initGold = getSavedGoldPricePerGram(uid);
+          const initRates = getSavedCurrencyRates(uid);
+          const initCollab = getSavedCollabSettings(uid);
+          void saveCloudUserPreferences(uid, {
+            goldPricePerGram: initGold,
+            fxRates: initRates,
+            collabSettings: initCollab,
+          }).catch((err) => {
+            if (isPermErr(err)) setCloudSyncNeedsRulesDeploy(true);
+          });
+          return;
+        }
+        const data = snap.data() as Record<string, unknown>;
+        if (typeof data.goldPricePerGram === 'number' && data.goldPricePerGram >= 100_000) {
+          setGoldPricePerGram(data.goldPricePerGram);
+          saveGoldPricePerGram(uid, data.goldPricePerGram);
+        }
+        if (data.fxRates && typeof data.fxRates === 'object') {
+          const mergedRates = {
+            ...getDefaultCurrencyRates(),
+            ...(data.fxRates as Partial<CurrencyRatesToIdr>),
+          };
+          setFxRates(mergedRates);
+          saveCurrencyRates(uid, mergedRates);
+        }
+        if (Array.isArray(data.collabMembers)) {
+          const nextCollab: FamilyCollabSettings = {
+            familyCode:
+              typeof data.familyCode === 'string' && data.familyCode
+                ? data.familyCode
+                : getSavedCollabSettings(uid).familyCode,
+            sharedOwnerUid: typeof data.sharedOwnerUid === 'string' ? data.sharedOwnerUid : '',
+            members: data.collabMembers as FamilyCollabSettings['members'],
+          };
+          setCollabSettings(nextCollab);
+          saveCollabSettings(uid, nextCollab);
+        }
+      },
+      (error) => handleAuxError('userPreferences', error),
+    );
+
+    const unsubGoals = subscribeAux<SavingsGoal>(
+      'familyGoals',
+      (id, d) => ({
+        id,
+        title: String(d.title || 'Target Tabungan'),
+        category: (d.category as SavingsGoal['category']) || 'Lainnya',
+        targetAmount: Number(d.targetAmount) || 0,
+        savedAmount: Number(d.savedAmount) || 0,
+        targetDate: String(d.targetDate || ''),
+        linkedSourceId: String(d.linkedSourceId || ''),
+        notes: String(d.notes || ''),
+        createdAt: String(d.createdAtStr || getTodayDateString()),
+      }),
+      () => getSavedGoals(uid),
+      (items) => saveGoals(uid, items),
+      setGoals,
+      cloudMigrationBuilders.goal,
+    );
+
+    const unsubDebts = subscribeAux<DebtReceivableItem>(
+      'familyDebts',
+      (id, d) => ({
+        id,
+        kind: d.kind === 'receivable' ? 'receivable' : 'debt',
+        counterparty: String(d.counterparty || ''),
+        title: String(d.title || ''),
+        totalAmount: Number(d.totalAmount) || 0,
+        paidAmount: Number(d.paidAmount) || 0,
+        dueDate: String(d.dueDate || ''),
+        notes: String(d.notes || ''),
+        payments: Array.isArray(d.payments) ? (d.payments as DebtReceivableItem['payments']) : [],
+        createdAt: String(d.createdAtStr || getTodayDateString()),
+      }),
+      () => getSavedDebts(uid),
+      (items) => saveDebts(uid, items),
+      setDebts,
+      cloudMigrationBuilders.debt,
+    );
+
+    const unsubShopping = subscribeAux<ShoppingWishlistItem>(
+      'familyShopping',
+      (id, d) => ({
+        id,
+        title: String(d.title || ''),
+        category: String(d.category || 'Keperluan Rumah Tangga'),
+        estimatedPrice: Number(d.estimatedPrice) || 0,
+        actualPrice:
+          typeof d.actualPrice === 'number' ? d.actualPrice : Number(d.estimatedPrice) || 0,
+        quantity: Number(d.quantity) || 1,
+        priority:
+          d.priority === 'Bulanan' || d.priority === 'Wishlist' ? d.priority : 'Penting',
+        checked: Boolean(d.checked),
+        inCart: Boolean(d.inCart),
+        notes: String(d.notes || ''),
+        createdAt: String(d.createdAtStr || getTodayDateString()),
+      }),
+      () => getSavedShoppingItems(uid),
+      (items) => saveShoppingItems(uid, items),
+      setShoppingItems,
+      cloudMigrationBuilders.shopping,
+    );
+
+    const unsubAssets = subscribeAux<FamilyAssetItem>(
+      'familyAssets',
+      (id, d) => ({
+        id,
+        name: String(d.name || ''),
+        category: (d.category as FamilyAssetItem['category']) || 'Deposito & Lainnya',
+        estimatedValue: Number(d.estimatedValue) || 0,
+        goldGrams: typeof d.goldGrams === 'number' && d.goldGrams > 0 ? d.goldGrams : undefined,
+        notes: String(d.notes || ''),
+        updatedAt: String(d.updatedAtStr || getTodayDateString()),
+      }),
+      () => getSavedAssets(uid),
+      (items) => saveAssets(uid, items),
+      setAssets,
+      cloudMigrationBuilders.asset,
+    );
+
+    const unsubTransfers = subscribeAux<TransferRecord>(
+      'familyTransfers',
+      (id, d) => ({
+        id,
+        fromSourceId: String(d.fromSourceId || ''),
+        fromSourceName: String(d.fromSourceName || ''),
+        toSourceId: String(d.toSourceId || ''),
+        toSourceName: String(d.toSourceName || ''),
+        amount: Number(d.amount) || 0,
+        transferDate: String(d.transferDate || getTodayDateString()),
+        memberName: String(d.memberName || 'Bersama'),
+        notes: String(d.notes || ''),
+        createdAt: String(d.createdAtStr || new Date().toISOString()),
+      }),
+      () => getSavedTransfers(uid),
+      (items) => saveTransfers(uid, items),
+      setTransfers,
+      cloudMigrationBuilders.transfer,
+    );
+
+    const unsubEvents = subscribeAux<EventBudgetPlan>(
+      'familyEventBudgets',
+      (id, d) => ({
+        id,
+        title: String(d.title || ''),
+        category: (d.category as EventBudgetPlan['category']) || 'Lainnya',
+        eventDate: String(d.eventDate || ''),
+        targetBudget: Number(d.targetBudget) || 0,
+        notes: String(d.notes || ''),
+        items: Array.isArray(d.items) ? (d.items as EventBudgetPlan['items']) : [],
+        createdAt: String(d.createdAtStr || new Date().toISOString()),
+      }),
+      () => getSavedEventBudgets(uid),
+      (items) => saveEventBudgets(uid, items),
+      setEventPlans,
+      cloudMigrationBuilders.eventBudget,
+    );
+
+    const unsubWarranties = subscribeAux<WarrantyTaxItem>(
+      'familyWarranties',
+      (id, d) => ({
+        id,
+        name: String(d.name || ''),
+        category: (d.category as WarrantyTaxItem['category']) || 'Pajak & STNK',
+        referenceNumber: String(d.referenceNumber || ''),
+        expiryDate: String(d.expiryDate || getTodayDateString()),
+        estimatedCost: Number(d.estimatedCost) || 0,
+        notes: String(d.notes || ''),
+        updatedAt: String(d.updatedAtStr || getTodayDateString()),
+      }),
+      () => getSavedWarrantyItems(uid),
+      (items) => saveWarrantyItems(uid, items),
+      setWarranties,
+      cloudMigrationBuilders.warranty,
+    );
+
+    const unsubSinking = subscribeAux<SinkingFundEnvelope>(
+      'familySinkingFunds',
+      (id, d) => ({
+        id,
+        title: String(d.title || ''),
+        category: (d.category as SinkingFundEnvelope['category']) || 'Lainnya',
+        targetAmount: Number(d.targetAmount) || 0,
+        savedAmount: Number(d.savedAmount) || 0,
+        monthlyAllocation: Number(d.monthlyAllocation) || 0,
+        targetMonth: String(d.targetMonth || ''),
+        lastContributedMonth: String(d.lastContributedMonth || ''),
+        notes: String(d.notes || ''),
+        createdAt: String(d.createdAtStr || getTodayDateString()),
+      }),
+      () => getSavedSinkingFunds(uid),
+      (items) => saveSinkingFunds(uid, items),
+      setSinkingFunds,
+      cloudMigrationBuilders.sinkingFund,
+    );
+
+    const unsubAllowances = subscribeAux<MemberAllowance>(
+      'familyAllowances',
+      (id, d) => ({
+        id,
+        memberName: String(d.memberName || 'Anggota'),
+        weeklyLimit: Number(d.weeklyLimit) || 0,
+        notes: String(d.notes || ''),
+        updatedAt: String(d.updatedAtStr || getTodayDateString()),
+      }),
+      () => getSavedAllowances(uid),
+      (items) => saveAllowances(uid, items),
+      setAllowances,
+      cloudMigrationBuilders.allowance,
+    );
+
+    const unsubStaples = subscribeAux<StaplePriceRecord>(
+      'familyStaplePrices',
+      (id, d) => ({
+        id,
+        itemName: String(d.itemName || ''),
+        unitLabel: String(d.unitLabel || 'per pcs'),
+        price: Number(d.price) || 0,
+        storeName: String(d.storeName || ''),
+        recordedDate: String(d.recordedDate || getTodayDateString()),
+        notes: String(d.notes || ''),
+      }),
+      () => getSavedStaplePrices(uid),
+      (items) => saveStaplePrices(uid, items),
+      setStaplePrices,
+      cloudMigrationBuilders.staplePrice,
+    );
+
+    return () => {
+      unsubPrefs();
+      unsubGoals();
+      unsubDebts();
+      unsubShopping();
+      unsubAssets();
+      unsubTransfers();
+      unsubEvents();
+      unsubWarranties();
+      unsubSinking();
+      unsubAllowances();
+      unsubStaples();
     };
   }, [authReady, uid]);
 
@@ -750,6 +1204,71 @@ function FinanceWorkspace() {
     document.addEventListener('visibilitychange', handleVisibility);
     return () => document.removeEventListener('visibilitychange', handleVisibility);
   }, [uid, maskOnBlur, privacyMasked]);
+
+  // Execute due Auto-Post recurring rules automatically once data is loaded
+  useEffect(() => {
+    if (!authReady || !uid || dataLoading || isAppLocked || recurringRules.length === 0) return;
+    const currentMonth = getCurrentMonthKey();
+    const todayDay = new Date().getDate();
+    const dueRules = getDueRecurringRulesForMonth(recurringRules, currentMonth, todayDay).filter(
+      (r) => !autoPostedSessionRef.current.has(`${currentMonth}:${r.id}`),
+    );
+    if (dueRules.length === 0) return;
+
+    const sessionKeys = dueRules.map((r) => `${currentMonth}:${r.id}`);
+    sessionKeys.forEach((k) => autoPostedSessionRef.current.add(k));
+
+    const previousRules = recurringRules;
+    const txByRule = new Map(
+      dueRules.map((rule) => [
+        rule.id,
+        buildRecurringTransactionDate(currentMonth, rule.dayOfMonth),
+      ]),
+    );
+    const updatedRules = previousRules.map((rule) => {
+      const postedDate = txByRule.get(rule.id);
+      if (!postedDate) return rule;
+      return {
+        ...rule,
+        lastPostedMonth: currentMonth,
+        lastPostedDate: postedDate,
+      };
+    });
+
+    saveRecurringRules(uid, updatedRules);
+    setRecurringRules(updatedRules);
+
+    const txInputs: TransactionInput[] = dueRules.map((rule) => {
+      const matchedSource = fundingSources.find((s) => s.id === rule.fundingSourceId);
+      return {
+        type: rule.type,
+        category: rule.category,
+        subCategory: rule.subCategory || '',
+        tags: Array.isArray(rule.tags) ? rule.tags : [],
+        amount: Math.max(1, Math.round(rule.amount)),
+        fundingSourceId: matchedSource ? matchedSource.id : '',
+        fundingSourceName: matchedSource?.name || rule.fundingSourceName || 'Kas Umum',
+        description: rule.title,
+        transactionDate: txByRule.get(rule.id) || `${currentMonth}-01`,
+        memberName: rule.memberName || 'Bersama',
+      };
+    });
+
+    void createTransactionsBatch(uid, txInputs)
+      .then((count) => {
+        if (count > 0) {
+          setAutoPostNotice({
+            count,
+            titles: dueRules.map((r) => r.title),
+          });
+        }
+      })
+      .catch(() => {
+        sessionKeys.forEach((k) => autoPostedSessionRef.current.delete(k));
+        saveRecurringRules(uid, previousRules);
+        setRecurringRules(previousRules);
+      });
+  }, [authReady, uid, dataLoading, isAppLocked, recurringRules, fundingSources]);
 
   if (!authReady) {
     return (
@@ -1217,13 +1736,23 @@ function FinanceWorkspace() {
       }
       if (purchasingShoppingId) {
         const targetId = purchasingShoppingId;
+        let updatedShopping: ShoppingWishlistItem | null = null;
         setShoppingItems((prev) => {
-          const next = prev.map((item) =>
-            item.id === targetId ? { ...item, checked: true } : item,
-          );
+          const next = prev.map((item) => {
+            if (item.id === targetId) {
+              updatedShopping = { ...item, checked: true, inCart: false };
+              return updatedShopping;
+            }
+            return item;
+          });
           saveShoppingItems(uid, next);
           return next;
         });
+        if (updatedShopping) {
+          runCloudSync(
+            upsertCloudShoppingItem(uid, updatedShopping, knownCloudIdsRef.current['familyShopping']),
+          );
+        }
         setPurchasingShoppingId(null);
       }
     }
@@ -1343,6 +1872,17 @@ function FinanceWorkspace() {
     await signOutFamilyAccount();
   }
 
+  function runCloudSync(op: Promise<void>) {
+    void op.catch((err) => {
+      const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
+      if (msg.includes('permission-denied') || msg.includes('missing or insufficient permissions')) {
+        setCloudSyncNeedsRulesDeploy(true);
+        return;
+      }
+      console.warn('Cloud sync warning:', err);
+    });
+  }
+
   function handleSaveGoal(goal: SavingsGoal) {
     if (!uid) return;
     setGoals((prev) => {
@@ -1351,6 +1891,7 @@ function FinanceWorkspace() {
       saveGoals(uid, next);
       return next;
     });
+    runCloudSync(upsertCloudGoal(uid, goal, knownCloudIdsRef.current['familyGoals']));
   }
 
   function handleDeleteGoal(id: string) {
@@ -1360,17 +1901,18 @@ function FinanceWorkspace() {
       saveGoals(uid, next);
       return next;
     });
+    runCloudSync(deleteCloudGoal(id));
   }
 
   function handleRecordGoalContribution(goal: SavingsGoal, addAmount: number) {
     if (!uid) return;
+    const updatedGoal: SavingsGoal = { ...goal, savedAmount: goal.savedAmount + addAmount };
     setGoals((prev) => {
-      const next = prev.map((g) =>
-        g.id === goal.id ? { ...g, savedAmount: g.savedAmount + addAmount } : g,
-      );
+      const next = prev.map((g) => (g.id === goal.id ? updatedGoal : g));
       saveGoals(uid, next);
       return next;
     });
+    runCloudSync(upsertCloudGoal(uid, updatedGoal, knownCloudIdsRef.current['familyGoals']));
   }
 
   function handleSaveTransfer(record: Omit<TransferRecord, 'id' | 'createdAt'>) {
@@ -1385,6 +1927,7 @@ function FinanceWorkspace() {
       saveTransfers(uid, next);
       return next;
     });
+    runCloudSync(upsertCloudTransfer(uid, nextItem, knownCloudIdsRef.current['familyTransfers']));
   }
 
   function handleDeleteTransfer(id: string) {
@@ -1394,6 +1937,7 @@ function FinanceWorkspace() {
       saveTransfers(uid, next);
       return next;
     });
+    runCloudSync(deleteCloudTransfer(id));
   }
 
   function handleSaveShoppingItem(item: ShoppingWishlistItem) {
@@ -1403,17 +1947,38 @@ function FinanceWorkspace() {
       saveShoppingItems(uid, next);
       return next;
     });
+    runCloudSync(upsertCloudShoppingItem(uid, item, knownCloudIdsRef.current['familyShopping']));
+  }
+
+  function handleUpdateShoppingItem(updated: ShoppingWishlistItem) {
+    if (!uid) return;
+    setShoppingItems((prev) => {
+      const next = prev.map((item) => (item.id === updated.id ? updated : item));
+      saveShoppingItems(uid, next);
+      return next;
+    });
+    runCloudSync(upsertCloudShoppingItem(uid, updated, knownCloudIdsRef.current['familyShopping']));
   }
 
   function handleToggleShoppingChecked(id: string) {
     if (!uid) return;
+    let toggled: ShoppingWishlistItem | null = null;
     setShoppingItems((prev) => {
-      const next = prev.map((item) =>
-        item.id === id ? { ...item, checked: !item.checked } : item,
-      );
+      const next = prev.map((item) => {
+        if (item.id === id) {
+          toggled = { ...item, checked: !item.checked, inCart: false };
+          return toggled;
+        }
+        return item;
+      });
       saveShoppingItems(uid, next);
       return next;
     });
+    if (toggled) {
+      runCloudSync(
+        upsertCloudShoppingItem(uid, toggled, knownCloudIdsRef.current['familyShopping']),
+      );
+    }
   }
 
   function handleDeleteShoppingItem(id: string) {
@@ -1423,15 +1988,102 @@ function FinanceWorkspace() {
       saveShoppingItems(uid, next);
       return next;
     });
+    runCloudSync(deleteCloudShoppingItem(id));
   }
 
   function handleClearCheckedShopping() {
     if (!uid) return;
+    const toDelete = shoppingItems.filter((item) => item.checked);
     setShoppingItems((prev) => {
       const next = prev.filter((item) => !item.checked);
       saveShoppingItems(uid, next);
       return next;
     });
+    for (const item of toDelete) {
+      runCloudSync(deleteCloudShoppingItem(item.id));
+    }
+  }
+
+  async function handleCheckoutCartBatch(params: {
+    cartItems: ShoppingWishlistItem[];
+    fundingSourceId: string;
+    memberName: string;
+    recordPrices: boolean;
+  }) {
+    if (!uid || params.cartItems.length === 0) return;
+    const src = fundingSources.find((s) => s.id === params.fundingSourceId);
+    const today = getTodayDateString();
+    const txInputs: TransactionInput[] = params.cartItems
+      .map((item) => {
+        const unitPrice = item.actualPrice ?? item.estimatedPrice;
+        const total = Math.max(1, Math.round(unitPrice * item.quantity));
+        return {
+          type: 'expense' as const,
+          category: item.category || 'Keperluan Rumah Tangga',
+          amount: total,
+          fundingSourceId: src ? src.id : '',
+          fundingSourceName: src ? src.name : 'Kas Umum',
+          description:
+            item.quantity > 1
+              ? `${item.title} (${item.quantity}x) [Troli]`
+              : `${item.title} [Troli]`,
+          transactionDate: today,
+          memberName: params.memberName || 'Bersama',
+        };
+      })
+      .filter((tx) => tx.amount > 0);
+
+    if (txInputs.length > 0) {
+      await createTransactionsBatch(uid, txInputs);
+    }
+
+    const cartIds = new Set(params.cartItems.map((c) => c.id));
+    const updatedCartItems: ShoppingWishlistItem[] = [];
+    setShoppingItems((prev) => {
+      const next = prev.map((it) => {
+        if (cartIds.has(it.id)) {
+          const updated: ShoppingWishlistItem = { ...it, checked: true, inCart: false };
+          updatedCartItems.push(updated);
+          return updated;
+        }
+        return it;
+      });
+      saveShoppingItems(uid, next);
+      return next;
+    });
+    for (const it of updatedCartItems) {
+      runCloudSync(upsertCloudShoppingItem(uid, it, knownCloudIdsRef.current['familyShopping']));
+    }
+
+    if (params.recordPrices) {
+      const newRecords: StaplePriceRecord[] = params.cartItems
+        .map((it, idx) => {
+          const unitPrice = Math.max(1, Math.round(it.actualPrice ?? it.estimatedPrice));
+          return {
+            id: `sp-${Date.now()}-${idx}`,
+            itemName: it.title.slice(0, 80),
+            unitLabel: 'per unit',
+            price: unitPrice,
+            storeName: 'Checkout Troli',
+            recordedDate: today,
+            notes: it.notes || '',
+          };
+        })
+        .filter((r) => r.price > 0);
+
+      if (newRecords.length > 0) {
+        setStaplePrices((prev) => {
+          const next = [...newRecords, ...prev];
+          saveStaplePrices(uid, next);
+          return next;
+        });
+        for (const rec of newRecords) {
+          runCloudSync(
+            upsertCloudStaplePrice(uid, rec, knownCloudIdsRef.current['familyStaplePrices']),
+          );
+        }
+      }
+    }
   }
 
   function handlePurchaseShoppingToLedger(item: ShoppingWishlistItem) {
@@ -1439,10 +2091,11 @@ function FinanceWorkspace() {
     setPayingReminderId(null);
     setPurchasingShoppingId(item.id);
     setTxDefaultType('expense');
+    const unitPrice = item.actualPrice ?? item.estimatedPrice;
     setTxPrefill({
       type: 'expense',
       category: item.category,
-      amount: Math.max(0, item.estimatedPrice * item.quantity),
+      amount: Math.max(0, unitPrice * item.quantity),
       fundingSourceId: fundingSources[0]?.id || '',
       description: item.quantity > 1 ? `${item.title} (${item.quantity}x)` : item.title,
     });
@@ -1466,12 +2119,164 @@ function FinanceWorkspace() {
     setTxPrefill({
       type: tx.type,
       category: tx.category,
+      subCategory: tx.subCategory || '',
+      tags: Array.isArray(tx.tags) ? tx.tags : [],
       amount: tx.amount,
       fundingSourceId: tx.fundingSourceId,
       description: tx.description,
       memberName: tx.memberName || 'Bersama',
     });
     setTxModalOpen(true);
+  }
+
+  function openMonthlyPdfReport() {
+    const ownerDefault =
+      collabSettings.members.find((m) => m.role === 'owner')?.name ||
+      profile?.displayName ||
+      memberOptions[0];
+    setPdfSignatureSettings((prev) =>
+      prev.headName === 'Kepala Keluarga' && ownerDefault
+        ? { ...prev, headName: ownerDefault }
+        : prev,
+    );
+    setPdfReportModalOpen(true);
+  }
+
+  function handleOpenImportModal(tab: 'csv' | 'marketplace' = 'csv') {
+    setImportInitialTab(tab);
+    setImportModalOpen(true);
+  }
+
+  function handleAutoCheckShoppingItems(itemNames: string[]): number {
+    if (!uid || itemNames.length === 0) return 0;
+    const normalizedTargets = itemNames
+      .map((s) => s.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').trim())
+      .filter((s) => s.length >= 3);
+    if (normalizedTargets.length === 0) return 0;
+
+    let matchedCount = 0;
+    const matchedUpdated: ShoppingWishlistItem[] = [];
+    const nextItems = shoppingItems.map((item) => {
+      if (item.checked) return item;
+      const itemNorm = item.title.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').trim();
+      if (!itemNorm) return item;
+      const itemWords = itemNorm.split(/\s+/).filter((w) => w.length >= 3);
+      const isMatch = normalizedTargets.some((target) => {
+        if (target.includes(itemNorm) || itemNorm.includes(target)) return true;
+        return itemWords.length > 0 && itemWords.some((w) => target.includes(w));
+      });
+      if (isMatch) {
+        matchedCount += 1;
+        const updated = { ...item, checked: true, inCart: false };
+        matchedUpdated.push(updated);
+        return updated;
+      }
+      return item;
+    });
+
+    if (matchedCount > 0) {
+      setShoppingItems(nextItems);
+      saveShoppingItems(uid, nextItems);
+      for (const updated of matchedUpdated) {
+        runCloudSync(
+          upsertCloudShoppingItem(uid, updated, knownCloudIdsRef.current['familyShopping']),
+        );
+      }
+    }
+    return matchedCount;
+  }
+
+  function handleRecordArisanToLedger(
+    title: string,
+    amount: number,
+    category: string,
+    memberName: string,
+  ) {
+    handleRecordZakatOrThrToLedger({
+      type: 'expense',
+      category,
+      amount: Math.max(1, Math.round(amount)),
+      fundingSourceId: fundingSources[0]?.id || '',
+      description: title,
+      memberName: memberName || 'Bersama',
+    });
+  }
+
+  function handleSaveRecurringRules(nextRules: RecurringRule[]) {
+    if (!uid) return;
+    setRecurringRules(nextRules);
+    saveRecurringRules(uid, nextRules);
+  }
+
+  async function handleRunRecurringNow(targetRule?: RecurringRule): Promise<number> {
+    if (!uid) return 0;
+    const currentMonth = getCurrentMonthKey();
+    const todayDay = new Date().getDate();
+    const candidates = targetRule
+      ? targetRule.lastPostedMonth === currentMonth
+        ? []
+        : [targetRule]
+      : getDueRecurringRulesForMonth(recurringRules, currentMonth, todayDay);
+
+    const eligible = candidates.filter(
+      (r) => !autoPostedSessionRef.current.has(`${currentMonth}:${r.id}`),
+    );
+    if (eligible.length === 0) return 0;
+
+    const sessionKeys = eligible.map((r) => `${currentMonth}:${r.id}`);
+    sessionKeys.forEach((k) => autoPostedSessionRef.current.add(k));
+
+    const previousRules = recurringRules;
+    const txByRule = new Map(
+      eligible.map((rule) => [
+        rule.id,
+        buildRecurringTransactionDate(currentMonth, rule.dayOfMonth),
+      ]),
+    );
+    const updatedRules = previousRules.map((rule) => {
+      const postedDate = txByRule.get(rule.id);
+      if (!postedDate) return rule;
+      return {
+        ...rule,
+        lastPostedMonth: currentMonth,
+        lastPostedDate: postedDate,
+      };
+    });
+
+    saveRecurringRules(uid, updatedRules);
+    setRecurringRules(updatedRules);
+
+    const txInputs: TransactionInput[] = eligible.map((rule) => {
+      const matchedSource = fundingSources.find((s) => s.id === rule.fundingSourceId);
+      return {
+        type: rule.type,
+        category: rule.category,
+        subCategory: rule.subCategory || '',
+        tags: Array.isArray(rule.tags) ? rule.tags : [],
+        amount: Math.max(1, Math.round(rule.amount)),
+        fundingSourceId: matchedSource ? matchedSource.id : '',
+        fundingSourceName: matchedSource?.name || rule.fundingSourceName || 'Kas Umum',
+        description: rule.title,
+        transactionDate: txByRule.get(rule.id) || `${currentMonth}-01`,
+        memberName: rule.memberName || 'Bersama',
+      };
+    });
+
+    try {
+      const count = await createTransactionsBatch(uid, txInputs);
+      if (count > 0) {
+        setAutoPostNotice({
+          count,
+          titles: eligible.map((r) => r.title),
+        });
+      }
+      return count;
+    } catch (err) {
+      sessionKeys.forEach((k) => autoPostedSessionRef.current.delete(k));
+      saveRecurringRules(uid, previousRules);
+      setRecurringRules(previousRules);
+      throw err;
+    }
   }
 
   function handleSaveDebt(item: DebtReceivableItem) {
@@ -1482,6 +2287,7 @@ function FinanceWorkspace() {
       saveDebts(uid, next);
       return next;
     });
+    runCloudSync(upsertCloudDebt(uid, item, knownCloudIdsRef.current['familyDebts']));
   }
 
   function handleDeleteDebt(id: string) {
@@ -1491,6 +2297,7 @@ function FinanceWorkspace() {
       saveDebts(uid, next);
       return next;
     });
+    runCloudSync(deleteCloudDebt(id));
   }
 
   function handleRecordDebtPaymentToLedger(item: DebtReceivableItem, paidAmount: number) {
@@ -1521,6 +2328,7 @@ function FinanceWorkspace() {
       saveAssets(uid, next);
       return next;
     });
+    runCloudSync(upsertCloudAsset(uid, asset, knownCloudIdsRef.current['familyAssets']));
   }
 
   function handleDeleteAsset(id: string) {
@@ -1530,12 +2338,19 @@ function FinanceWorkspace() {
       saveAssets(uid, next);
       return next;
     });
+    runCloudSync(deleteCloudAsset(id));
   }
 
   function handleUpdateGoldPrice(price: number) {
     setGoldPricePerGram(price);
     if (uid) {
       saveGoldPricePerGram(uid, price);
+      runCloudSync(
+        saveCloudUserPreferences(uid, {
+          ...latestPrefsRef.current,
+          goldPricePerGram: price,
+        }),
+      );
     }
   }
 
@@ -1543,6 +2358,183 @@ function FinanceWorkspace() {
     setCollabSettings(next);
     if (uid) {
       saveCollabSettings(uid, next);
+      runCloudSync(
+        saveCloudUserPreferences(uid, {
+          ...latestPrefsRef.current,
+          collabSettings: next,
+        }),
+      );
+    }
+  }
+
+  function handleUpdateFxRates(next: CurrencyRatesToIdr) {
+    setFxRates(next);
+    if (uid) {
+      saveCurrencyRates(uid, next);
+      runCloudSync(
+        saveCloudUserPreferences(uid, {
+          ...latestPrefsRef.current,
+          fxRates: next,
+        }),
+      );
+    }
+  }
+
+  function handleSaveEventPlan(plan: EventBudgetPlan) {
+    if (!uid) return;
+    setEventPlans((prev) => {
+      const exists = prev.some((p) => p.id === plan.id);
+      const next = exists ? prev.map((p) => (p.id === plan.id ? plan : p)) : [plan, ...prev];
+      saveEventBudgets(uid, next);
+      return next;
+    });
+    runCloudSync(
+      upsertCloudEventBudget(uid, plan, knownCloudIdsRef.current['familyEventBudgets']),
+    );
+  }
+
+  function handleDeleteEventPlan(id: string) {
+    if (!uid) return;
+    setEventPlans((prev) => {
+      const next = prev.filter((p) => p.id !== id);
+      saveEventBudgets(uid, next);
+      return next;
+    });
+    runCloudSync(deleteCloudEventBudget(id));
+  }
+
+  function handleSaveWarranty(item: WarrantyTaxItem) {
+    if (!uid) return;
+    setWarranties((prev) => {
+      const exists = prev.some((w) => w.id === item.id);
+      const next = exists ? prev.map((w) => (w.id === item.id ? item : w)) : [item, ...prev];
+      saveWarrantyItems(uid, next);
+      return next;
+    });
+    runCloudSync(upsertCloudWarranty(uid, item, knownCloudIdsRef.current['familyWarranties']));
+  }
+
+  function handleDeleteWarranty(id: string) {
+    if (!uid) return;
+    setWarranties((prev) => {
+      const next = prev.filter((w) => w.id !== id);
+      saveWarrantyItems(uid, next);
+      return next;
+    });
+    runCloudSync(deleteCloudWarranty(id));
+  }
+
+  function handleSaveSinkingFund(item: SinkingFundEnvelope) {
+    if (!uid) return;
+    setSinkingFunds((prev) => {
+      const exists = prev.some((s) => s.id === item.id);
+      const next = exists ? prev.map((s) => (s.id === item.id ? item : s)) : [item, ...prev];
+      saveSinkingFunds(uid, next);
+      return next;
+    });
+    runCloudSync(
+      upsertCloudSinkingFund(uid, item, knownCloudIdsRef.current['familySinkingFunds']),
+    );
+  }
+
+  function handleDeleteSinkingFund(id: string) {
+    if (!uid) return;
+    setSinkingFunds((prev) => {
+      const next = prev.filter((s) => s.id !== id);
+      saveSinkingFunds(uid, next);
+      return next;
+    });
+    runCloudSync(deleteCloudSinkingFund(id));
+  }
+
+  function handleSeedSampleSinkingFunds(samples: SinkingFundEnvelope[]) {
+    if (!uid || samples.length === 0) return;
+    setSinkingFunds((prev) => {
+      const next = [...samples, ...prev];
+      saveSinkingFunds(uid, next);
+      return next;
+    });
+    for (const sf of samples) {
+      runCloudSync(upsertCloudSinkingFund(uid, sf, knownCloudIdsRef.current['familySinkingFunds']));
+    }
+  }
+
+  function handleSaveAllowance(item: MemberAllowance) {
+    if (!uid) return;
+    setAllowances((prev) => {
+      const exists = prev.some(
+        (a) =>
+          a.id === item.id ||
+          a.memberName.trim().toLowerCase() === item.memberName.trim().toLowerCase(),
+      );
+      const next = exists
+        ? prev.map((a) =>
+            a.id === item.id ||
+            a.memberName.trim().toLowerCase() === item.memberName.trim().toLowerCase()
+              ? { ...item, id: a.id }
+              : a,
+          )
+        : [...prev, item];
+      saveAllowances(uid, next);
+      return next;
+    });
+    const existingMatch = allowances.find(
+      (a) =>
+        a.id === item.id ||
+        a.memberName.trim().toLowerCase() === item.memberName.trim().toLowerCase(),
+    );
+    const targetItem = existingMatch ? { ...item, id: existingMatch.id } : item;
+    runCloudSync(
+      upsertCloudAllowance(uid, targetItem, knownCloudIdsRef.current['familyAllowances']),
+    );
+  }
+
+  function handleDeleteAllowance(id: string) {
+    if (!uid) return;
+    setAllowances((prev) => {
+      const next = prev.filter((a) => a.id !== id);
+      saveAllowances(uid, next);
+      return next;
+    });
+    runCloudSync(deleteCloudAllowance(id));
+  }
+
+  function handleSaveStaplePrice(record: StaplePriceRecord) {
+    if (!uid) return;
+    setStaplePrices((prev) => {
+      const next = [record, ...prev];
+      saveStaplePrices(uid, next);
+      return next;
+    });
+    runCloudSync(
+      upsertCloudStaplePrice(uid, record, knownCloudIdsRef.current['familyStaplePrices']),
+    );
+  }
+
+  function handleDeleteStaplePrice(id: string) {
+    if (!uid) return;
+    setStaplePrices((prev) => {
+      const next = prev.filter((sp) => sp.id !== id);
+      saveStaplePrices(uid, next);
+      return next;
+    });
+    runCloudSync(deleteCloudStaplePrice(id));
+  }
+
+  async function handleApplySalarySplitBudgets(
+    allocations: Array<{ category: string; monthlyLimit: number }>,
+  ) {
+    if (!uid) return;
+    const budgetIdByCat = new Map(budgets.map((b) => [b.category, b.id] as const));
+    for (const row of allocations) {
+      if (row.monthlyLimit >= 0) {
+        await upsertCategoryBudget(
+          uid,
+          row.category,
+          row.monthlyLimit,
+          budgetIdByCat.get(row.category),
+        );
+      }
     }
   }
 
@@ -1582,6 +2574,8 @@ function FinanceWorkspace() {
         return {
           type: t.type === 'income' ? 'income' : 'expense',
           category: t.category || 'Keperluan Rumah Tangga',
+          subCategory: t.subCategory || '',
+          tags: Array.isArray(t.tags) ? t.tags : [],
           amount: Math.max(1, Math.round(Number(t.amount) || 0)),
           fundingSourceId: matched ? matched.id : '',
           fundingSourceName: t.fundingSourceName || 'Kas Umum',
@@ -1628,73 +2622,100 @@ function FinanceWorkspace() {
     }
 
     if (Array.isArray(pkg.goals) && pkg.goals.length > 0) {
+      const importedGoals: SavingsGoal[] = [];
       setGoals((prev) => {
         const existingIds = new Set(prev.map((g) => g.id));
         const merged = [...prev];
         for (const g of pkg.goals) {
           if (g && g.title && !existingIds.has(g.id)) {
             merged.push(g);
+            importedGoals.push(g);
           }
         }
         saveGoals(uid, merged);
         return merged;
       });
+      for (const g of importedGoals) {
+        runCloudSync(upsertCloudGoal(uid, g, knownCloudIdsRef.current['familyGoals']));
+      }
     }
 
     if (Array.isArray(pkg.transfers) && pkg.transfers.length > 0) {
+      const importedTransfers: TransferRecord[] = [];
       setTransfers((prev) => {
         const existingIds = new Set(prev.map((t) => t.id));
         const merged = [...prev];
         for (const trf of pkg.transfers || []) {
           if (trf && trf.id && !existingIds.has(trf.id)) {
             merged.push(trf);
+            importedTransfers.push(trf);
           }
         }
         saveTransfers(uid, merged);
         return merged;
       });
+      for (const trf of importedTransfers) {
+        runCloudSync(upsertCloudTransfer(uid, trf, knownCloudIdsRef.current['familyTransfers']));
+      }
     }
 
     if (Array.isArray(pkg.shoppingItems) && pkg.shoppingItems.length > 0) {
+      const importedShopping: ShoppingWishlistItem[] = [];
       setShoppingItems((prev) => {
         const existingIds = new Set(prev.map((s) => s.id));
         const merged = [...prev];
         for (const item of pkg.shoppingItems || []) {
           if (item && item.id && !existingIds.has(item.id)) {
             merged.push(item);
+            importedShopping.push(item);
           }
         }
         saveShoppingItems(uid, merged);
         return merged;
       });
+      for (const item of importedShopping) {
+        runCloudSync(
+          upsertCloudShoppingItem(uid, item, knownCloudIdsRef.current['familyShopping']),
+        );
+      }
     }
 
     if (Array.isArray(pkg.debts) && pkg.debts.length > 0) {
+      const importedDebts: DebtReceivableItem[] = [];
       setDebts((prev) => {
         const existingIds = new Set(prev.map((d) => d.id));
         const merged = [...prev];
         for (const d of pkg.debts || []) {
           if (d && d.id && !existingIds.has(d.id)) {
             merged.push(d);
+            importedDebts.push(d);
           }
         }
         saveDebts(uid, merged);
         return merged;
       });
+      for (const d of importedDebts) {
+        runCloudSync(upsertCloudDebt(uid, d, knownCloudIdsRef.current['familyDebts']));
+      }
     }
 
     if (Array.isArray(pkg.assets) && pkg.assets.length > 0) {
+      const importedAssets: FamilyAssetItem[] = [];
       setAssets((prev) => {
         const existingIds = new Set(prev.map((a) => a.id));
         const merged = [...prev];
         for (const a of pkg.assets || []) {
           if (a && a.id && !existingIds.has(a.id)) {
             merged.push(a);
+            importedAssets.push(a);
           }
         }
         saveAssets(uid, merged);
         return merged;
       });
+      for (const a of importedAssets) {
+        runCloudSync(upsertCloudAsset(uid, a, knownCloudIdsRef.current['familyAssets']));
+      }
     }
   }
 
@@ -1820,6 +2841,7 @@ function FinanceWorkspace() {
               </p>
               <p className="text-xs text-ink-subtle truncate">{user.email}</p>
             </div>
+            <PWAInstallButton appName={branding.appName} variant="sidebar" />
             <button
               type="button"
               onClick={() => setPinSettingsOpen(true)}
@@ -1849,7 +2871,11 @@ function FinanceWorkspace() {
       )}
 
       {/* Main Content Area */}
-      <div className={`flex-1 flex flex-col min-w-0 ${showDesktopSidebar ? 'lg:pl-64 print:lg:pl-0' : ''}`}>
+      <div
+        className={`flex-1 flex flex-col min-w-0 ${
+          showDesktopSidebar ? 'lg:pl-64 print:lg:pl-0' : ''
+        } ${pdfReportModalOpen ? 'print:hidden' : ''}`}
+      >
         {/* Top Bar (56px on mobile, 64px on desktop) */}
         <header className="h-14 lg:h-16 bg-surface/95 backdrop-blur-md border-b border-line sticky top-0 z-30 print:hidden">
           <div
@@ -1956,6 +2982,8 @@ function FinanceWorkspace() {
                   </span>
                 )}
               </button>
+
+              <PWAInstallButton appName={branding.appName} variant="header" />
 
               <button
                 type="button"
@@ -2138,7 +3166,7 @@ function FinanceWorkspace() {
                         Media & Informasi
                       </p>
                       {topNavMoreItems
-                        .filter((i) => i.id === 'media' || i.id === 'guide' || i.id === 'changelog')
+                        .filter((i) => i.id === 'chat' || i.id === 'media' || i.id === 'guide' || i.id === 'changelog')
                         .map((item) => {
                           const Icon = item.icon;
                           const active = activeTab === item.id;
@@ -2173,6 +3201,21 @@ function FinanceWorkspace() {
               </div>
             </div>
 
+            {/* Tablet Marketplace Icon Menu Launcher (< lg) */}
+            <button
+              type="button"
+              onClick={() => setMobileMoreOpen(true)}
+              className={`lg:hidden inline-flex items-center gap-1.5 px-3 py-1.5 my-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                !['overview', 'ledger', 'sources', 'goals', 'reminders'].includes(activeTab)
+                  ? 'bg-brand-soft text-brand-ink border border-brand/30'
+                  : 'bg-surface-hover text-ink hover:bg-brand-soft hover:text-brand-ink border border-line'
+              }`}
+              aria-label="Buka semua menu layanan"
+            >
+              <LayoutGrid className="w-3.5 h-3.5 text-brand shrink-0" />
+              <span>Semua Menu</span>
+            </button>
+
             {!showDesktopSidebar && (
               <p className="hidden xl:block text-xs text-ink-subtle truncate max-w-[180px] shrink-0">
                 {profile?.familyName || 'Keluarga Saya'}
@@ -2186,6 +3229,40 @@ function FinanceWorkspace() {
             layout === 'compact' ? 'py-4 sm:py-5' : 'py-4 sm:py-8'
           }`}
         >
+          {autoPostNotice && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 rounded-xl px-4 py-3 text-xs print:hidden">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Repeat className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
+                <p className="text-emerald-900 dark:text-emerald-200">
+                  <strong>{autoPostNotice.count} transaksi berulang otomatis</strong> dicatat bulan ini:{' '}
+                  <span className="text-emerald-700 dark:text-emerald-300">
+                    {autoPostNotice.titles.slice(0, 3).join(', ')}
+                    {autoPostNotice.titles.length > 3 ? ` (+${autoPostNotice.titles.length - 3} lainnya)` : ''}
+                  </span>
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigateToTab('ledger');
+                    setAutoPostNotice(null);
+                  }}
+                  className="px-2.5 py-1.5 font-semibold text-emerald-800 dark:text-emerald-200 hover:underline"
+                >
+                  Lihat Buku Kas
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAutoPostNotice(null)}
+                  className="p-1 text-emerald-700 dark:text-emerald-300 hover:opacity-75"
+                  aria-label="Tutup pemberitahuan auto-post"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          )}
           {!TABS_WITHOUT_MONTH_FILTER.includes(activeTab) && (
             <div className="sm:hidden mb-4 flex items-center justify-between bg-surface border border-line rounded-xl p-1 print:hidden">
               <button
@@ -2222,6 +3299,7 @@ function FinanceWorkspace() {
                 <OverviewView
                   layout={layout}
                   monthKey={monthKey}
+                  familyName={profile?.familyName || branding.appName}
                   loading={dataLoading}
                   transactions={transactions}
                   monthTransactions={monthTransactions}
@@ -2229,8 +3307,12 @@ function FinanceWorkspace() {
                   transfers={transfers}
                   budgets={budgets}
                   reminders={reminders}
+                  goals={goals}
+                  debts={debts}
+                  sinkingFunds={sinkingFunds}
                   seeding={seeding}
                   bannerSettings={bannerSettings}
+                  activeNotifCount={activeNotifCount}
                   onSeedSample={handleSeedSample}
                   onOpenNewTransaction={openNewTransaction}
                   onOpenNewSource={openNewSource}
@@ -2243,6 +3325,9 @@ function FinanceWorkspace() {
                   }}
                   onNavigateTab={navigateToTab}
                   onOpenBannerSettings={() => openAppearance('banner')}
+                  onOpenImportMarketplace={() => handleOpenImportModal('marketplace')}
+                  onOpenAllMenus={() => setMobileMoreOpen(true)}
+                  onOpenMonthlyPdfReport={openMonthlyPdfReport}
                 />
               )}
 
@@ -2250,16 +3335,18 @@ function FinanceWorkspace() {
                 <LedgerView
                   layout={layout}
                   monthKey={monthKey}
+                  familyName={profile?.familyName || branding.appName}
                   transactions={transactions}
                   fundingSources={fundingSources}
                   memberOptions={memberOptions}
                   initialCategoryFilter={ledgerCategoryFilter}
                   onClearInitialCategory={() => setLedgerCategoryFilter('all')}
                   onOpenNewTransaction={openNewTransaction}
-                  onOpenImportCsv={() => setImportModalOpen(true)}
+                  onOpenImportCsv={() => handleOpenImportModal('csv')}
                   onEditTransaction={openEditTransaction}
                   onDuplicateTransaction={handleDuplicateTransaction}
                   onDeleteTransaction={setDeletingTx}
+                  onOpenMonthlyPdfReport={openMonthlyPdfReport}
                 />
               )}
 
@@ -2279,6 +3366,7 @@ function FinanceWorkspace() {
               {activeTab === 'goals' && (
                 <GoalsView
                   goals={goals}
+                  sinkingFunds={sinkingFunds}
                   fundingSources={fundingSources}
                   transactions={transactions}
                   transfers={transfers}
@@ -2286,6 +3374,10 @@ function FinanceWorkspace() {
                   onDeleteGoal={handleDeleteGoal}
                   onRecordContribution={handleRecordGoalContribution}
                   onCreateDebtFromSim={handleSaveDebt}
+                  onSaveSinkingFund={handleSaveSinkingFund}
+                  onDeleteSinkingFund={handleDeleteSinkingFund}
+                  onSeedSampleSinkingFunds={handleSeedSampleSinkingFunds}
+                  onRecordSinkingToLedger={handleRecordZakatOrThrToLedger}
                 />
               )}
 
@@ -2293,9 +3385,15 @@ function FinanceWorkspace() {
                 <RemindersView
                   layout={layout}
                   monthKey={monthKey}
+                  uid={uid}
                   reminders={reminders}
                   transactions={transactions}
                   debts={debts}
+                  fundingSources={fundingSources}
+                  memberOptions={memberOptions}
+                  recurringRules={recurringRules}
+                  onSaveRecurringRules={handleSaveRecurringRules}
+                  onRunRecurringNow={handleRunRecurringNow}
                   browserNotifEnabled={browserNotifEnabled}
                   onToggleBrowserNotif={handleToggleBrowserNotif}
                   seeding={seedingReminders}
@@ -2307,6 +3405,7 @@ function FinanceWorkspace() {
                   onTogglePaidThisMonth={handleTogglePaidThisMonth}
                   onToggleActive={handleToggleReminderActive}
                   onQuickAddOnDate={(dateStr) => openNewTransaction('expense', dateStr)}
+                  onQuickAddIncomeOnDate={(dateStr) => openNewTransaction('income', dateStr)}
                 />
               )}
 
@@ -2316,9 +3415,18 @@ function FinanceWorkspace() {
                   layout={layout}
                   monthKey={monthKey}
                   monthTransactions={monthTransactions}
+                  allTransactions={transactions}
                   budgets={budgets}
                   defaultSourceId={fundingSources[0]?.id || ''}
+                  memberOptions={memberOptions}
+                  allowances={allowances}
+                  syncedEventPlans={eventPlans}
                   onSaveBudget={handleSaveBudget}
+                  onApplySalarySplitBudgets={handleApplySalarySplitBudgets}
+                  onSaveAllowance={handleSaveAllowance}
+                  onDeleteAllowance={handleDeleteAllowance}
+                  onSaveEventPlan={handleSaveEventPlan}
+                  onDeleteEventPlan={handleDeleteEventPlan}
                   onRecordEventExpense={handleRecordZakatOrThrToLedger}
                 />
               )}
@@ -2326,20 +3434,31 @@ function FinanceWorkspace() {
               {activeTab === 'shopping' && (
                 <ShoppingWishlistView
                   items={shoppingItems}
+                  staplePrices={staplePrices}
+                  fundingSources={fundingSources}
+                  memberOptions={memberOptions}
                   onSaveItem={handleSaveShoppingItem}
+                  onUpdateItem={handleUpdateShoppingItem}
                   onToggleChecked={handleToggleShoppingChecked}
                   onDeleteItem={handleDeleteShoppingItem}
                   onClearChecked={handleClearCheckedShopping}
                   onPurchaseToLedger={handlePurchaseShoppingToLedger}
+                  onCheckoutCartBatch={handleCheckoutCartBatch}
+                  onSaveStaplePrice={handleSaveStaplePrice}
+                  onDeleteStaplePrice={handleDeleteStaplePrice}
+                  onOpenMarketplaceImport={() => handleOpenImportModal('marketplace')}
                 />
               )}
 
               {activeTab === 'debts' && (
                 <DebtsView
+                  uid={uid}
+                  memberOptions={memberOptions}
                   items={debts}
                   onSaveItem={handleSaveDebt}
                   onDeleteItem={handleDeleteDebt}
                   onRecordPaymentToLedger={handleRecordDebtPaymentToLedger}
+                  onRecordArisanToLedger={handleRecordArisanToLedger}
                 />
               )}
 
@@ -2352,9 +3471,14 @@ function FinanceWorkspace() {
                   transactions={transactions}
                   transfers={transfers}
                   debts={debts}
+                  syncedWarranties={warranties}
+                  syncedFxRates={fxRates}
                   onSaveAsset={handleSaveAsset}
                   onDeleteAsset={handleDeleteAsset}
                   onUpdateGoldPrice={handleUpdateGoldPrice}
+                  onSaveWarrantyItem={handleSaveWarranty}
+                  onDeleteWarrantyItem={handleDeleteWarranty}
+                  onUpdateFxRates={handleUpdateFxRates}
                   onNavigateTab={navigateToTab}
                 />
               )}
@@ -2369,6 +3493,8 @@ function FinanceWorkspace() {
                   budgets={budgets}
                   goals={goals}
                   transfers={transfers}
+                  onNavigateTab={navigateToTab}
+                  onOpenMonthlyPdfReport={openMonthlyPdfReport}
                 />
               )}
 
@@ -2398,7 +3524,9 @@ function FinanceWorkspace() {
                 <FamilyCollabView
                   uid={uid}
                   userEmail={user.email || ''}
+                  displayName={profile?.displayName || user.displayName || 'Anggota Keluarga'}
                   familyName={profile?.familyName || 'Keluarga Saya'}
+                  monthKey={monthKey}
                   collabSettings={collabSettings}
                   fundingSources={fundingSources}
                   transactions={transactions}
@@ -2409,9 +3537,29 @@ function FinanceWorkspace() {
                   shoppingItems={shoppingItems}
                   debts={debts}
                   assets={assets}
+                  chatRooms={chatRooms}
+                  selectedChatRoomId={selectedChatRoomId}
+                  onSelectChatRoom={setSelectedChatRoomId}
+                  cloudSyncNeedsRulesDeploy={cloudSyncNeedsRulesDeploy}
                   onUpdateCollabSettings={handleUpdateCollabSettings}
                   onUpdateFamilyName={handleUpdateFamilyName}
                   onImportFamilyPackage={handleImportFamilyPackage}
+                  onImportBatchTransactions={handleImportBatchTransactions}
+                  onOpenMarketplaceImport={() => handleOpenImportModal('marketplace')}
+                  onOpenLiveChat={() => navigateToTab('chat')}
+                />
+              )}
+
+              {activeTab === 'chat' && user && (
+                <FamilyChatView
+                  user={user}
+                  displayName={profile?.displayName || user.displayName || 'Anggota Keluarga'}
+                  familyName={profile?.familyName || 'Keluarga Saya'}
+                  rooms={chatRooms}
+                  selectedRoomId={selectedChatRoomId}
+                  onSelectRoom={setSelectedChatRoomId}
+                  transactions={transactions}
+                  reminders={reminders}
                 />
               )}
 
@@ -2516,12 +3664,12 @@ function FinanceWorkspace() {
         )}
       </AnimatePresence>
 
-      {/* Mobile Fixed Bottom Thumb-Zone Navigation (64px) */}
+      {/* Mobile Fixed Bottom Thumb-Zone Marketplace Navigation (64px) */}
       <nav
         aria-label="Navigasi utama mobile"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-30 h-16 bg-surface/95 backdrop-blur-md border-t border-line grid grid-cols-6 items-center print:hidden"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-30 h-16 bg-surface/95 backdrop-blur-md border-t border-line grid grid-cols-5 items-center print:hidden"
       >
-        {mobilePrimaryNavItems.map((item) => {
+        {mobilePrimaryNavItems.slice(0, 2).map((item) => {
           const Icon = item.icon;
           const active = activeTab === item.id;
           return (
@@ -2529,7 +3677,7 @@ function FinanceWorkspace() {
               key={item.id}
               type="button"
               onClick={() => navigateToTab(item.id)}
-              className={`relative min-h-[44px] h-full flex flex-col items-center justify-center gap-1 px-0.5 transition-colors ${
+              className={`relative min-h-[44px] h-full flex flex-col items-center justify-center gap-1 px-1 transition-colors ${
                 active ? 'text-brand-ink font-semibold' : 'text-ink-subtle hover:text-ink'
               }`}
             >
@@ -2537,7 +3685,7 @@ function FinanceWorkspace() {
                 <motion.span
                   layoutId="mobileNavIndicator"
                   transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                  className="absolute top-0 inset-x-2 h-0.5 bg-brand rounded-full"
+                  className="absolute top-0 inset-x-3 h-0.5 bg-brand rounded-full"
                 />
               )}
               <Icon className="w-5 h-5" />
@@ -2548,127 +3696,99 @@ function FinanceWorkspace() {
           );
         })}
 
+        {/* Center Highlighted Marketplace Quick-Add Action */}
+        <div className="flex items-center justify-center h-full">
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.94 }}
+            onClick={() => openNewTransaction('expense')}
+            aria-label="Catat transaksi baru"
+            className="flex flex-col items-center justify-center w-12 h-11 rounded-2xl bg-brand text-white shadow-md hover:bg-brand-hover transition-colors"
+          >
+            <Plus className="w-5 h-5" />
+            <span className="text-[9px] font-semibold leading-none mt-0.5">Catat</span>
+          </motion.button>
+        </div>
+
+        {mobilePrimaryNavItems.slice(2, 3).map((item) => {
+          const Icon = item.icon;
+          const active = activeTab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => navigateToTab(item.id)}
+              className={`relative min-h-[44px] h-full flex flex-col items-center justify-center gap-1 px-1 transition-colors ${
+                active ? 'text-brand-ink font-semibold' : 'text-ink-subtle hover:text-ink'
+              }`}
+            >
+              {active && (
+                <motion.span
+                  layoutId="mobileNavIndicator"
+                  transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                  className="absolute top-0 inset-x-3 h-0.5 bg-brand rounded-full"
+                />
+              )}
+              <span className="relative inline-flex">
+                <Icon className="w-5 h-5" />
+                {item.id === 'reminders' && activeNotifCount > 0 && (
+                  <span className="absolute -top-1.5 -right-2 min-w-[16px] h-[16px] px-1 flex items-center justify-center rounded-full bg-red-600 text-white text-[9px] font-mono font-semibold tabular-nums leading-none">
+                    {activeNotifCount > 9 ? '9+' : activeNotifCount}
+                  </span>
+                )}
+              </span>
+              <span className="text-[10px] leading-none whitespace-nowrap truncate max-w-full">
+                {item.mobileLabel}
+              </span>
+            </button>
+          );
+        })}
+
         <button
           type="button"
           onClick={() => setMobileMoreOpen(true)}
-          className={`relative min-h-[44px] h-full flex flex-col items-center justify-center gap-1 px-0.5 transition-colors ${
+          className={`relative min-h-[44px] h-full flex flex-col items-center justify-center gap-1 px-1 transition-colors ${
             isMobileMoreTabActive ? 'text-brand-ink font-semibold' : 'text-ink-subtle hover:text-ink'
           }`}
-          aria-label="Menu lainnya"
+          aria-label="Semua menu layanan"
         >
           {isMobileMoreTabActive && (
             <motion.span
               layoutId="mobileNavIndicator"
               transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-              className="absolute top-0 inset-x-2 h-0.5 bg-brand rounded-full"
+              className="absolute top-0 inset-x-3 h-0.5 bg-brand rounded-full"
             />
           )}
-          <Menu className="w-5 h-5" />
-          <span className="text-[10px] leading-none whitespace-nowrap">Menu</span>
+          <LayoutGrid className="w-5 h-5" />
+          <span className="text-[10px] leading-none whitespace-nowrap">Semua</span>
         </button>
       </nav>
 
-      {/* Mobile "Menu Lainnya" Bottom Sheet */}
-      <AnimatePresence>
-        {mobileMoreOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.16 }}
-            onClick={() => setMobileMoreOpen(false)}
-            className="md:hidden fixed inset-0 z-50 flex items-end bg-slate-950/50 backdrop-blur-[2px]"
-          >
-            <motion.div
-              initial={{ y: 40, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              exit={{ y: 40, opacity: 0 }}
-              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-              onClick={(e) => e.stopPropagation()}
-              className="w-full bg-surface border-t border-line rounded-t-2xl p-5 space-y-3"
-            >
-              <div className="flex items-center justify-between pb-2 border-b border-line-subtle">
-                <div>
-                  <p className="text-sm font-semibold text-ink">{branding.appName}</p>
-                  <p className="text-xs text-ink-subtle">{user.email}</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setMobileMoreOpen(false)}
-                  className="min-h-[44px] min-w-[44px] flex items-center justify-center text-ink-subtle"
-                  aria-label="Tutup menu"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5 max-h-[52vh] overflow-y-auto">
-                {(['sources', 'budgets', 'shopping', 'debts', 'assets', 'reports', 'zakat', 'sheets', 'collab', 'guide', 'changelog'] as ActiveTab[]).map((tabId) => {
-                  const cfg = NAV_ITEMS.find((n) => n.id === tabId);
-                  if (!cfg) return null;
-                  const Icon = cfg.icon;
-                  const active = activeTab === tabId;
-                  return (
-                    <button
-                      key={tabId}
-                      type="button"
-                      onClick={() => navigateToTab(tabId)}
-                      className={`flex items-center gap-2.5 p-3 min-h-[48px] rounded-xl border text-left text-xs font-medium transition-colors ${
-                        active
-                          ? 'border-brand bg-brand-soft text-brand-ink'
-                          : 'border-line bg-surface-hover text-ink'
-                      }`}
-                    >
-                      <Icon className="w-4 h-4 text-brand shrink-0" />
-                      <span>{cfg.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="pt-2 border-t border-line-subtle grid grid-cols-3 gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileMoreOpen(false);
-                    openAppearance('branding');
-                  }}
-                  className="flex items-center justify-center gap-1.5 p-2.5 min-h-[44px] rounded-xl border border-line text-xs font-medium text-ink"
-                >
-                  <Palette className="w-4 h-4 text-brand shrink-0" />
-                  <span>Tema</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileMoreOpen(false);
-                    setPinSettingsOpen(true);
-                  }}
-                  className="flex items-center justify-center gap-1.5 p-2.5 min-h-[44px] rounded-xl border border-line text-xs font-medium text-ink"
-                >
-                  <Lock className="w-4 h-4 text-brand shrink-0" />
-                  <span>Kunci PIN</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileMoreOpen(false);
-                    setConfirmSignOutOpen(true);
-                  }}
-                  className="flex items-center justify-center gap-1.5 p-2.5 min-h-[44px] rounded-xl border border-line text-xs font-medium text-red-600 dark:text-red-400"
-                >
-                  <LogOut className="w-4 h-4 shrink-0" />
-                  <span>Keluar</span>
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* Mobile & Tablet Marketplace "Semua Layanan" Sheet */}
+      <MarketplaceMenuSheet
+        open={mobileMoreOpen}
+        activeTab={activeTab}
+        appName={branding.appName}
+        userEmail={user.email || ''}
+        activeNotifCount={activeNotifCount}
+        hasPinConfigured={hasPinConfigured}
+        audioPlaying={audioState.isPlaying}
+        hasTransfers={fundingSources.length >= 2}
+        onClose={() => setMobileMoreOpen(false)}
+        onNavigateTab={navigateToTab}
+        onOpenNewTransaction={openNewTransaction}
+        onOpenTransfer={() => setTransferModalOpen(true)}
+        onOpenImportMarketplace={() => handleOpenImportModal('marketplace')}
+        onOpenAppearance={() => openAppearance('branding')}
+        onOpenPinSettings={() => setPinSettingsOpen(true)}
+        onRequestSignOut={() => setConfirmSignOutOpen(true)}
+      />
 
       {/* Modals */}
       <NotificationsModal
         open={notificationsOpen}
+        uid={uid}
+        familyName={profile?.familyName || branding.appName}
         notifications={liveNotifications}
         dismissedIds={dismissedIds}
         onDismiss={handleDismissNotification}
@@ -2727,9 +3847,11 @@ function FinanceWorkspace() {
 
       <ImportModal
         open={importModalOpen}
+        initialTab={importInitialTab}
         fundingSources={fundingSources}
         memberOptions={memberOptions}
         onImportBatch={handleImportBatchTransactions}
+        onAutoCheckShoppingItems={handleAutoCheckShoppingItems}
         onClose={() => setImportModalOpen(false)}
       />
 
@@ -2813,6 +3935,38 @@ function FinanceWorkspace() {
         onTogglePrivacyMask={handleTogglePrivacyMask}
         onClearLogs={handleClearSecurityLogs}
       />
+
+      <MonthlyPdfReportModal
+        open={pdfReportModalOpen}
+        appName={branding.appName}
+        familyName={profile?.familyName || branding.appName}
+        monthKey={monthKey}
+        transactions={transactions}
+        fundingSources={fundingSources}
+        budgets={budgets}
+        transfers={transfers}
+        memberOptions={memberOptions}
+        settings={pdfSignatureSettings}
+        onUpdateSettings={setPdfSignatureSettings}
+        onClose={() => setPdfReportModalOpen(false)}
+      />
+
+      {pdfReportModalOpen && (
+        <div className="hidden print:block w-full bg-white text-slate-900">
+          <MonthlyReportPrintSheet
+            appName={branding.appName}
+            familyName={profile?.familyName || branding.appName}
+            monthKey={monthKey}
+            transactions={transactions}
+            fundingSources={fundingSources}
+            budgets={budgets}
+            transfers={transfers}
+            settings={pdfSignatureSettings}
+          />
+        </div>
+      )}
+
+      <OfflineIndicator />
     </div>
   );
 }
